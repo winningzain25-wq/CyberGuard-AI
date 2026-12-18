@@ -29,7 +29,7 @@ def check(origin, local):
             page.get_by_role("button", name="Run offline demo", exact=True).click()
             expect(page.get_by_text("Demonstration data", exact=True)).to_be_visible()
             page.get_by_role("link", name="Findings", exact=True).click()
-            assert page.locator(".finding-list button").count() == 4
+            expect(page.locator(".finding-list button")).to_have_count(4)
             page.locator(".finding-list button").first.click()
             page.get_by_role("button", name="Evidence", exact=True).click()
             expect(page.get_by_text("HTTP 200 response", exact=False).first).to_be_visible()
