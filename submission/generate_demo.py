@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+from reportlab import rl_config
+
 from backend.app import jobs, reports
 from backend.app.coverage import coverage
 
@@ -10,6 +12,7 @@ OUTPUT = Path(__file__).resolve().parents[1] / "frontend/public/submission"
 
 
 def main():
+    rl_config.invariant = 1
     item = jobs.create("https://training.example/", "demo", "Submission demonstration", [])
     timestamp = "2026-12-18T00:00:00+00:00"
     item.update(id="601c6634-9907-4e1b-ac24-f1e8960f937d", created=timestamp, finished=timestamp,

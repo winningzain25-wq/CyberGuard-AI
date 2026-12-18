@@ -232,3 +232,9 @@ Run the following from the project root to regenerate the sample before publishi
 & .\.venv\Scripts\python.exe -m submission.generate_demo
 npm.cmd --prefix frontend run build:submission
 \`\`\`
+
+The public deployment is [CyberGuard AI on Vercel](https://cyberguard-ai-henna.vercel.app/). Source and release tags are in [the submission repository](https://github.com/winningzain25-wq/CyberGuard-AI).
+
+On Windows, open **Publish CyberGuard.cmd** from the working project. It exports the approved source paths into an isolated checkout, shows the intended changes, and asks for approval. The action runs the public build, browser check, and backend smoke tests before a regular push to main. The Desktop startup shortcut only opens the app.
+
+The first verified submission is tagged **submission-v1**. To inspect an earlier release, download its GitHub tag archive or create a fresh checkout at that tag. To restore the production site, use the Vercel deployment history to promote the known-good release, or revert the later changes through a regular reviewed commit. Preserve the original working checkout and local data.

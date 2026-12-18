@@ -10,8 +10,9 @@ function Assert-Success($operation) {
 if (-not (Test-Path -LiteralPath $python)) { throw 'Restore the local project virtual environment first.' }
 Set-Location -LiteralPath $root
 if ((git branch --show-current) -ne 'main') { throw 'Switch to the local main branch before preparing a release.' }
-$localRemote = git remote get-url origin 2>$null
-if ($localRemote -and $localRemote -ne $remote) { throw 'The local origin is not the CyberGuard submission repository.' }
+$localRemotes = @(git remote)
+Assert-Success 'Inspection of local Git remotes'
+if ('origin' -in $localRemotes -and (git remote get-url origin) -ne $remote) { throw 'The local origin is not the CyberGuard submission repository.' }
 $accounts = @(git credential-manager github list)
 if ($accounts.Count -ne 1 -or $accounts[0].Trim() -ne $owner) {
     throw "Use official GitHub sign-in and select only the intended CyberGuard publishing account $owner."
@@ -52,7 +53,10 @@ Assert-Success 'Public demo build'
 Assert-Success 'Desktop and mobile demo test'
 & $python -m pytest backend/tests/test_ml_impact.py backend/tests/test_finding_impact.py -q
 Assert-Success 'Backend smoke tests'
-git -c user.name=$owner -c "user.email=$owner@users.noreply.github.com" commit -m 'Update reviewed CyberGuard submission'
+$account = Invoke-RestMethod "https://api.github.com/users/$owner" -TimeoutSec 15
+if ($account.login -ne $owner) { throw 'GitHub did not return the intended release identity.' }
+$email = 'user.email=' + $account.id + '+' + $owner + '@users.noreply.github.com'
+git -c "user.name=$owner" -c $email commit -m 'Update reviewed CyberGuard submission'
 Assert-Success 'Commit'
 git -c http.version=HTTP/1.1 push origin main
 Assert-Success 'Push'
