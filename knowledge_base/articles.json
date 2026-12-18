@@ -1,0 +1,92 @@
+[
+  {
+    "title": "HTTP security headers",
+    "categories": [
+      "Headers",
+      "Transport"
+    ],
+    "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html",
+    "summary": "Set security headers centrally where possible. Start CSP deployments with report-only monitoring. Use HSTS after confirming that covered services support HTTPS.",
+    "id": "cg-kb-01",
+    "publisher": "OWASP",
+    "curated_version": "2026-12-15"
+  },
+  {
+    "title": "Session management",
+    "categories": [
+      "Cookies"
+    ],
+    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html",
+    "summary": "Restrict session cookies to HTTPS and apply HttpOnly when script access is unnecessary. Select SameSite according to the application's cross-site requirements.",
+    "id": "cg-kb-02",
+    "publisher": "OWASP",
+    "curated_version": "2026-12-15"
+  },
+  {
+    "title": "Transport layer security",
+    "categories": [
+      "Transport"
+    ],
+    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html",
+    "summary": "Serve the entire site over HTTPS, keep certificate chains current, and make sure embedded resources also use HTTPS.",
+    "id": "cg-kb-03",
+    "publisher": "OWASP",
+    "curated_version": "2026-12-15"
+  },
+  {
+    "title": "API security review",
+    "categories": [
+      "API contract"
+    ],
+    "url": "https://owasp.org/www-project-api-security/",
+    "summary": "Review authentication and authorization separately. Document intended access for each operation and verify access controls in a controlled environment using synthetic records.",
+    "id": "cg-kb-04",
+    "publisher": "OWASP",
+    "curated_version": "2026-12-15"
+  },
+  {
+    "title": "Validate untrusted input",
+    "categories": [
+      "Source code"
+    ],
+    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html",
+    "summary": "Prefer explicit types, parsers and allowlisted values at trust boundaries. Analyze interpreter calls and input paths separately before deciding whether an observation is applicable.",
+    "id": "cg-kb-05",
+    "publisher": "OWASP",
+    "curated_version": "2026-12-15"
+  },
+  {
+    "title": "Secrets management",
+    "categories": [
+      "Source code",
+      "Infrastructure"
+    ],
+    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html",
+    "summary": "Keep credentials out of committed source and build settings. Verify the source of any suspected credential, rotate confirmed exposed secrets and control access to the replacement.",
+    "id": "cg-kb-06",
+    "publisher": "OWASP",
+    "curated_version": "2026-12-15"
+  },
+  {
+    "title": "Container deployment security",
+    "categories": [
+      "Infrastructure"
+    ],
+    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html",
+    "summary": "Use an explicit least-privilege runtime identity, avoid unnecessary host namespace sharing and verify the effective configuration of the deployed container.",
+    "id": "cg-kb-07",
+    "publisher": "OWASP",
+    "curated_version": "2026-12-15"
+  },
+  {
+    "title": "Evidence review methodology",
+    "categories": [
+      "Imported evidence"
+    ],
+    "url": "https://owasp.org/www-project-web-security-testing-guide/",
+    "summary": "Record the scope, source and methodology for each observation. Treat tool results as leads until the relevant evidence and applicability have been reviewed.",
+    "id": "cg-kb-08",
+    "publisher": "OWASP",
+    "curated_version": "2026-12-15"
+  }
+]

@@ -1,0 +1,34 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Synthetic Training Contract",
+    "version": "1.0.1"
+  },
+  "components": {
+    "securitySchemes": {
+      "trainingBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "paths": {
+    "/training/items": {
+      "get": {
+        "security": [
+          {
+            "trainingBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Synthetic inventory response"
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
+    }
+  }
+}

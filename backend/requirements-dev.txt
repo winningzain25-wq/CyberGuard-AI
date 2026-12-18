@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest<10
+playwright<2
+scikit-learn<2

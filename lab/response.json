@@ -1,0 +1,10 @@
+{
+  "status": 200,
+  "headers": [
+    ["Content-Type", "text/html; charset=utf-8"],
+    ["Server", "Training fixture"],
+    ["Set-Cookie", "fixture=synthetic-marker; HttpOnly; SameSite=Lax"]
+  ],
+  "body": "<!doctype html><title>CyberGuard offline fixture</title><h1>Configuration review example</h1>"
+}
+

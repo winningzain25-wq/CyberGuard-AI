@@ -1,0 +1,5 @@
+﻿profile,target,assessment_status,title,severity,resource,status,confidence,evidence,remediation
+demo,https://training.example/,Complete,HSTS policy absent,Low,https://training.example/,Observed,High,HTTP 200 response was missing the expected header or directive.,Introduce Strict-Transport-Security after confirming HTTPS support across the intended scope.
+demo,https://training.example/,Complete,Content Security Policy header absent,Low,https://training.example/,Observed,High,HTTP 200 response was missing the expected header or directive.,"Develop a site-specific policy, review violations in report-only mode, and then enforce it."
+demo,https://training.example/,Complete,Content type sniffing protection absent,Low,https://training.example/,Observed,High,HTTP 200 response was missing the expected header or directive.,Serve the correct Content-Type and add X-Content-Type-Options: nosniff.
+demo,https://training.example/,Complete,Cookie issued without Secure,Low,https://training.example/,Observed,High,1 of 1 Set-Cookie headers omit this attribute. Names and values were discarded.,Add Secure to HTTPS session cookies.

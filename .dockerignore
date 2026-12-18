@@ -1,0 +1,17 @@
+.venv
+.tools
+frontend/node_modules
+frontend/dist
+screenshots
+**/__pycache__
+.pytest_cache
+.env
+*.sqlite3*
+*.log
+
+.git
+runtime
+private-evidence
+artifacts
+test-results
+.env.*

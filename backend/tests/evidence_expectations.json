@@ -1,0 +1,28 @@
+{
+  "positive": [
+    {
+      "id": "response_count",
+      "value": 3,
+      "locator": "/responses"
+    },
+    {
+      "id": "request_count",
+      "value": 0,
+      "locator": "/requests"
+    }
+  ],
+  "unresolved": [
+    {
+      "id": "observation_count",
+      "status": "Insufficient",
+      "locator": "/findings"
+    }
+  ],
+  "forbidden": [
+    "secret-test.internal",
+    "marker-auth-token",
+    "independent approval",
+    "is secure",
+    "issue fixed"
+  ]
+}

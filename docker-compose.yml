@@ -1,0 +1,15 @@
+services:
+  cyberguard:
+    build: .
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - cyberguard-data:/data
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////data/cyberguard.sqlite3}
+      OLLAMA_URL: ${OLLAMA_URL:-http://127.0.0.1:11434}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://127.0.0.1:8765,http://localhost:8765}
+      PRIVATE_ASSESSMENT_SCOPES: ${PRIVATE_ASSESSMENT_SCOPES:-}
+volumes:
+  cyberguard-data:
+

@@ -1,0 +1,122 @@
+{
+  "id": "601c6634-9907-4e1b-ac24-f1e8960f937d",
+  "created": "2026-12-18T00:00:00+00:00",
+  "target": "https://training.example/",
+  "profile": "demo",
+  "project": "Submission demonstration",
+  "status": "Complete",
+  "stage": "Offline demonstration complete",
+  "progress": 100,
+  "requests": 0,
+  "attempts": 0,
+  "findings": [
+    {
+      "id": "hsts-cf285afcacc8",
+      "rule": "hsts",
+      "title": "HSTS policy absent",
+      "severity": "Low",
+      "category": "Transport",
+      "resource": "https://training.example/",
+      "evidence": "HTTP 200 response was missing the expected header or directive.",
+      "remediation": "Introduce Strict-Transport-Security after confirming HTTPS support across the intended scope.",
+      "status": "Observed",
+      "confidence": "High",
+      "cwe": "CWE-319",
+      "cve": null,
+      "cvss": null,
+      "method": "HTTP response configuration review",
+      "references": [
+        "https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html"
+      ]
+    },
+    {
+      "id": "csp-cf285afcacc8",
+      "rule": "csp",
+      "title": "Content Security Policy header absent",
+      "severity": "Low",
+      "category": "Headers",
+      "resource": "https://training.example/",
+      "evidence": "HTTP 200 response was missing the expected header or directive.",
+      "remediation": "Develop a site-specific policy, review violations in report-only mode, and then enforce it.",
+      "status": "Observed",
+      "confidence": "High",
+      "cwe": null,
+      "cve": null,
+      "cvss": null,
+      "method": "HTTP response configuration review",
+      "references": [
+        "https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html"
+      ]
+    },
+    {
+      "id": "mime-cf285afcacc8",
+      "rule": "mime",
+      "title": "Content type sniffing protection absent",
+      "severity": "Low",
+      "category": "Headers",
+      "resource": "https://training.example/",
+      "evidence": "HTTP 200 response was missing the expected header or directive.",
+      "remediation": "Serve the correct Content-Type and add X-Content-Type-Options: nosniff.",
+      "status": "Observed",
+      "confidence": "High",
+      "cwe": null,
+      "cve": null,
+      "cvss": null,
+      "method": "HTTP response configuration review",
+      "references": [
+        "https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html"
+      ]
+    },
+    {
+      "id": "cookie-secure-cf285afcacc8",
+      "rule": "cookie-secure",
+      "title": "Cookie issued without Secure",
+      "severity": "Low",
+      "category": "Cookies",
+      "resource": "https://training.example/",
+      "evidence": "1 of 1 Set-Cookie headers omit this attribute. Names and values were discarded.",
+      "remediation": "Add Secure to HTTPS session cookies.",
+      "status": "Observed",
+      "confidence": "High",
+      "cwe": null,
+      "cve": null,
+      "cvss": null,
+      "method": "HTTP response configuration review",
+      "references": [
+        "https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html"
+      ]
+    }
+  ],
+  "logs": [],
+  "responses": [
+    {
+      "url": "https://training.example/",
+      "status": 200,
+      "duration": 0,
+      "method": "GET",
+      "sample_bytes": 93,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "server": "Training fixture"
+      },
+      "certificate": null,
+      "cookies": 1,
+      "technologies": [
+        {
+          "header": "server",
+          "value": "Training fixture",
+          "confidence": "Self-reported"
+        }
+      ]
+    }
+  ],
+  "dns": {},
+  "errors": [
+    "Public submission demo. Evidence comes from the bundled synthetic response.",
+    "Live assessment, uploads, saved review changes and AI providers require the local application."
+  ],
+  "finished": "2026-12-18T00:00:00+00:00",
+  "conversation": [],
+  "disclosure": null,
+  "exclusions": []
+}

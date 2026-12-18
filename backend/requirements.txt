@@ -1,0 +1,10 @@
+fastapi<1
+uvicorn[standard]<1
+sqlalchemy<3
+psycopg[binary]<4
+httpx<1
+h11<1
+dnspython<3
+reportlab<5
+google-genai==3.11.1
+PyYAML>=6,<7
