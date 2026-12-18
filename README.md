@@ -7,6 +7,10 @@ The report covers system architecture, delivered workflows, the trained offline 
 - [Read the complete project report](docs/complete-project-report.md)
 - [Download the complete project report PDF](docs/complete-project-report.pdf)
 
+## Phase 7 verification
+
+[Phase 7 results and the one-command Windows demo](docs/phase7-verification.md) · [Independent evaluation guide](docs/phase7-independent-review.md)
+
 ## Windows desktop
 
 1. Double-click **CyberGuard AI** on your Windows Desktop. The shortcut starts the local app and opens [Dashboard](http://127.0.0.1:8770/) in your default browser when it is ready. No terminal or Gemini prompt appears. This machine's shortcut was installed and its metadata verified at `<Windows user folder>\CyberGuard AI.lnk`.

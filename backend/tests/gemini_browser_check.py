@@ -103,8 +103,8 @@ def workflow(page, origin):
     question.fill(FOLLOW_UP)
     page.get_by_role("button", name="Send", exact=True).click()
     follow = page.get_by_role("heading", name="Is sample se kya confirm nahi hota? Google Gemini", exact=False)
-    expect(follow).to_be_visible()
     expect(question).to_have_value("")
+    expect(follow).to_be_visible()
     with page.expect_download() as exported:
         page.get_by_role("button", name="Export conversation").click()
     raw = downloaded_bytes(exported.value, "cyberguard-conversation.json")
@@ -119,14 +119,17 @@ def workflow(page, origin):
     ):
         question.fill(prompt)
         question.press("Enter")
-        expect(page.get_by_text(reply, exact=False)).to_be_visible()
         expect(question).to_have_value("")
+        reply_article = page.locator(".conversation article").filter(
+            has=page.get_by_role("heading", name=prompt + " Reviewed education", exact=True)
+        )
+        expect(reply_article.locator("pre")).to_contain_text(reply)
     points = "Sirf 3 short points mein batao"
     question.fill(points)
     question.press("Enter")
     article = page.get_by_role("article").filter(has=page.get_by_role("heading", name=f"{points} Reviewed education"))
-    expect(article.locator("pre")).to_be_visible()
     expect(question).to_have_value("")
+    expect(article.locator("pre")).to_be_visible()
     lines = article.locator("pre").inner_text().splitlines()
     assert len(lines) == 3 and all(line.startswith("• ") for line in lines)
     with page.expect_download() as exported:
@@ -140,8 +143,8 @@ def workflow(page, origin):
     long_reply = page.get_by_role("article").filter(
         has=page.get_by_role("heading", name=f"{prompt} Google Gemini", exact=False)
     ).locator("pre")
-    expect(long_reply).to_be_visible()
     expect(question).to_have_value("")
+    expect(long_reply).to_be_visible()
     assert len(long_reply.inner_text().split()) == 300
 
     scope.select_option("finding")

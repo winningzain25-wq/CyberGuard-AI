@@ -8,17 +8,19 @@ import re
 from .dataset import SourceError, canonical, read_csv
 
 LABELS = {
+    "impact": ("Availability", "Confidentiality", "Integrity", "Multiple impacts", "Insufficient evidence", "Uncertain", "Unreviewed"),
     "false_positive": ("Confirmed true positive", "Confirmed false positive", "Insufficient evidence", "Unreviewed"),
     "duplicate": ("Duplicate", "Different finding", "Uncertain"),
     "priority": ("Critical", "High", "Medium", "Low", "Informational", "Insufficient evidence", "Unreviewed"),
 }
-EXCLUDE = {"Insufficient evidence", "Unreviewed", "Uncertain"}
+EXCLUDE = {"Insufficient evidence", "Unreviewed", "Uncertain", "Multiple impacts"}
 REASONS = {"evidence_supports", "evidence_contradicts", "evidence_incomplete", "same_issue_and_scope",
            "different_issue_or_scope", "impact_reviewed", "not_reviewed"}
 LABEL_REASONS = {
     "Confirmed true positive": {"evidence_supports"}, "Confirmed false positive": {"evidence_contradicts"},
     "Duplicate": {"same_issue_and_scope"}, "Different finding": {"different_issue_or_scope"},
     "Insufficient evidence": {"evidence_incomplete"}, "Uncertain": {"evidence_incomplete"},
+    "Multiple impacts": {"impact_reviewed"},
     "Unreviewed": {"not_reviewed"},
 }
 PAIR_FIELDS = ("left", "right")
