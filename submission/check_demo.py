@@ -42,6 +42,13 @@ def check(origin, local):
             assert len(report["findings"]) == 4 and all(item["severity"] == "Low" for item in report["findings"])
             pdf = page.request.get(origin + "/submission/report.pdf")
             assert pdf.ok and pdf.body().startswith(b"%PDF")
+            for label, path in (("Standalone report", "report.html"), ("Findings spreadsheet", "report.csv"),
+                                ("SARIF observations", "report.sarif"), ("Executive summary PDF", "executive.pdf")):
+                item = page.get_by_role("link", name=label, exact=False)
+                assert item.get_attribute("href") == "/submission/" + path
+                assert page.request.get(origin + "/submission/" + path).ok, path
+            sarif = page.request.get(origin + "/submission/report.sarif").json()
+            assert len(sarif["runs"][0]["results"]) == 4
             page.reload()
             expect(page.get_by_role("heading", name="Reports", exact=True)).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
