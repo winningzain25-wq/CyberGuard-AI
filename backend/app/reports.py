@@ -12,6 +12,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 from .artifact_exports import cyclonedx, sarif
 from .coverage import coverage
 from .finding_workflow import overdue
+from .finding_guidance import review_context
 
 
 def lines(job):
@@ -45,7 +46,13 @@ def lines(job):
     if not artifact:
         yield "ASVS 5.0.0 sample coverage:"
         for item in coverage(job)["controls"]:
-            yield f'{item["id"]} | {item["status"]} | {item["title"]}'
+            verification = item["verification"]
+            yield f'{item["id"]} | {verification["state"]} | {item["title"]}'
+            yield f'Expected: {verification["expected"]}'
+            for detail in verification["observations"]:
+                yield f'Observed: {detail["observed"]} | Evidence: {detail["evidence_ref"] or "unavailable"}'
+            yield f'Control remediation: {verification["remediation"]}'
+            yield f'Coverage limitation: {item["limitation"]}'
     for error in job["errors"]:
         yield f"Assessment limitation: {error}"
     for item in sorted(job["findings"], key=lambda finding: ("Critical", "High", "Medium", "Low", "Info").index(finding["severity"])):
@@ -57,6 +64,8 @@ def lines(job):
         if item.get("evidence_id"):
             yield f'Evidence ID: {item["evidence_id"]}'
         yield f'Remediation: {item["remediation"]}'
+        context = review_context(job, item)
+        yield f'Review priority: {context["priority"]} | {context["rationale"]}'
         task = item.get("remediation_task")
         if task:
             deadline = " (overdue)" if overdue(task) else ""
@@ -67,6 +76,8 @@ def lines(job):
                     yield f'Retest {change["retest_id"]} | {change["time"]} | {change["result"]}'
                     if "retest_pointer" in evidence:
                         yield f'Retest evidence: {evidence["retest_pointer"]}'
+                    if evidence.get("limitation"):
+                        yield evidence["limitation"]
                     if evidence.get("reason"):
                         yield evidence["reason"]
         duplicate = item.get("duplicate_review")
@@ -94,6 +105,9 @@ def executive_lines(job):
     yield from (value for value in technical[1:] if value.startswith(
         ("Target:", "Created:", "Methodology:", "Scope:", "Severity distribution:", "Assessment limitation:")))
     yield f"Source: {technical[1]}"
+    if not job.get("artifact"):
+        states = Counter(item["verification"]["state"] for item in coverage(job)["controls"])
+        yield "Sample control results: " + ", ".join(f"{key}: {value}" for key, value in sorted(states.items()))
     states = Counter(item["status"] for item in job["findings"])
     yield "Review status: " + (", ".join(f"{key}: {value}" for key, value in sorted(states.items())) or "No recorded observations")
     yield "Review status records an operator decision. Absence from a later sample cannot establish remediation."
@@ -125,13 +139,18 @@ def impact_lines(advisory, findings, *, executive):
                + (f" | {model}" if model else ""))
 
 
-def render(job, format, *, executive=False, impact_advisory=None):
+def render(job, format, *, executive=False, impact_advisory=None, include_verification=False):
     if format == "sarif":
         return json.dumps(sarif(job), indent=2).encode(), "application/sarif+json"
     if format == "cyclonedx":
         return json.dumps(cyclonedx(job), indent=2).encode(), "application/vnd.cyclonedx+json"
     if format == "json":
-        payload = {**job, "ai_impact": impact_advisory} if impact_advisory is not None else job
+        payload = dict(job)
+        if include_verification:
+            payload["control_verification"] = coverage(job)
+            payload["review_guidance"] = {item["id"]: review_context(job, item) for item in job["findings"]}
+        if impact_advisory is not None:
+            payload["ai_impact"] = impact_advisory
         return json.dumps(payload, indent=2).encode(), "application/json"
     if format == "csv":
         output = io.StringIO()

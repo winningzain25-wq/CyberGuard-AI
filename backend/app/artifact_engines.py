@@ -14,7 +14,7 @@ from yaml.events import AliasEvent, CollectionEndEvent, CollectionStartEvent, No
 from pydantic import BaseModel, ConfigDict, Field
 
 from .assessment import finding
-from . import imported_reports
+from . import imported_reports, saved_report_adapters
 from .jobs import create, now
 
 Mode = Literal["api", "dependency", "source", "container", "artifact"]
@@ -32,7 +32,7 @@ class ArtifactInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     mode: Mode
-    report_format: Literal["gitleaks", "osv", "trivy", "semgrep"] | None = None
+    report_format: Literal["gitleaks", "osv", "trivy", "semgrep", "zap-json", "zap-xml", "nmap-xml"] | None = None
     project: str = Field(default="Default workspace", min_length=1, max_length=80)
     asset: str = Field(pattern=IMPORT_LABEL.pattern, max_length=80)
     authorized: Literal[True]
@@ -457,12 +457,40 @@ ENGINES = {
     "dependency": Engine(EngineDescriptor(id="dependency", name="Dependency Inventory", inputs=["npm lockfile v2/v3 JSON"]), dependencies),
     "source": Engine(EngineDescriptor(id="source", name="Python Source Review", inputs=["Single Python source file"]), python_source),
     "container": Engine(EngineDescriptor(id="container", name="Container Configuration", inputs=["Dockerfile", "Docker Compose JSON/YAML"]), container_review),
-    "artifact": Engine(EngineDescriptor(id="artifact", name="Imported Security Evidence", version="1.1.0", inputs=["SARIF 2.1.0 JSON", "npm audit v2 JSON", "CycloneDX 1.4?1.6 JSON", "Gitleaks JSON", "OSV-Scanner JSON", "Trivy JSON", "Semgrep CE JSON"]), evidence_document),
+    "artifact": Engine(EngineDescriptor(id="artifact", name="Imported Security Evidence", version="1.1.0", inputs=["SARIF 2.1.0 JSON", "npm audit v2 JSON", "CycloneDX 1.4?1.6 JSON", "Gitleaks JSON", "OSV-Scanner JSON", "Trivy JSON", "Semgrep CE JSON", "OWASP ZAP JSON/XML", "Nmap XML"]), evidence_document),
 }
 
 
+REPORT_TOOLS = {**imported_reports.TOOLS, **saved_report_adapters.FORMATS}
+
+
+def saved_report(content, report_format):
+    tool = REPORT_TOOLS[report_format]
+    records = saved_report_adapters.normalize(report_format, content, parsed_json)
+    inventory_only = report_format == "nmap-xml"
+    title = "Saved open service inventory" if inventory_only else "Imported OWASP ZAP observation"
+    findings = []
+    for index, row in enumerate(records, 1):
+        result = observation("import-" + report_format, title, row.severity, "Imported evidence",
+                             f"Report item {index}", f"{row.subject}. {row.count} matching saved entries.",
+                             "Review the original saved entry and confirm scope and applicability.")
+        result.update(confidence="Unverified", source_locator=row.locator, source_tool=tool,
+                      source_occurrences=row.count)
+        findings.append(result)
+    fields = {"format": f"{tool} {report_format.rsplit('-', 1)[1].upper()}", "reported": len(findings),
+              "duplicates_collapsed": sum(row.count - 1 for row in records)}
+    return Result(fields, findings, [
+        "Saved source observations and producer severities remain unverified.",
+        "Addresses, URLs, payloads, messages, commands and script output are omitted.",
+        "Open service records are inventory, with no vulnerability determination." if inventory_only
+        else "Duplicate ZAP entries use source site, rule, resource, method and parameter within the report.",
+    ])
+
+
 def named_report(content, report_format):
-    tool = imported_reports.TOOLS[report_format]
+    if report_format in saved_report_adapters.FORMATS:
+        return saved_report(content, report_format)
+    tool = REPORT_TOOLS[report_format]
     records = imported_reports.normalize(report_format, parsed_json(content))
     findings = []
     for index, row in enumerate(records, 1):
@@ -498,7 +526,7 @@ def review_artifact(body: ArtifactInput):
     descriptor = engine.descriptor
     if body.report_format:
         descriptor = descriptor.model_copy(update={"version": "1.0.0",
-                                                      "name": imported_reports.TOOLS[body.report_format] + " Report Import"})
+                                                      "name": REPORT_TOOLS[body.report_format] + " Report Import"})
     job = create(body.asset, body.mode, body.project.strip() or "Default workspace", [])
     finished = now()
     distinct = {item["id"]: item for item in result.findings}

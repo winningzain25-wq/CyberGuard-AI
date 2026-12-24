@@ -1,0 +1,73 @@
+id,original_feature,phase_7_status,phase_8_status,phase_8_evidence,next_acceptance_criterion
+A01,Public quick review,UNVERIFIED,UNVERIFIED,Phase 7 evidence carried forward.,Separate same-release public transport evidence outside Phase 7.
+A02,Comprehensive review,UNVERIFIED,UNVERIFIED,Phase 7 evidence carried forward.,Separate same-release comprehensive transport evidence outside Phase 7.
+A03,Private configuration,UNVERIFIED,UNVERIFIED,Phase 7 evidence carried forward.,Separate same-release registered private transport evidence outside Phase 7.
+A04,Registered localhost review,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Verify from a separately commissioned benign fixture.
+A05,Offline demo,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Keep actual fixture and visible labels in sync.
+A06,HTTP and header/cookie rules,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Separate signal accuracy from independent field validation.
+A07,TLS and connection metadata,PARTIAL,PARTIAL,"Saved TLS metadata checks verified. Public trust, protocol and fleet coverage remain open.","Verify saved TLS availability, exclusions, and provenance across broader supported saved transport fixtures."
+A08,HAR metadata intake,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Check UI import and export from same record.
+A09,Saved environments and undeployed selection,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Exercise four environment origins and disabled Run Audit.
+A10,Endpoint and technology views,PARTIAL,PARTIAL,Phase 7 evidence carried forward.,Compare endpoint and technology metadata against explicitly sampled and excluded endpoints in saved fixtures.
+B01,OpenAPI contract review,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Verify rejected dialects and missing required fields.
+B02,npm lock inventory,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Assert package inventory counts and provenance.
+B03,Python source review,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Test malformed input and uncommon valid syntax.
+B04,Dockerfile review,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Check comparable baseline/updated artifacts.
+B05,Compose review,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Agree supported Compose dialects and add fixtures.
+B06,Generic SARIF import,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,"Preserve upstream source, digest and reported versus verified distinction."
+B07,CycloneDX import,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,"If required, verify curated offline SBOM ingestion."
+C01,Gitleaks report intake,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Prove named synthetic report import and redaction.
+C02,OSV-Scanner report intake,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Prove named synthetic advisory report import.
+C03,Trivy report intake,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Prove named synthetic report normalization.
+C04,Semgrep CE report intake,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Prove sanitized named fixture and upstream provenance.
+C05,npm audit report intake,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Prove offline named report import.
+C06,OWASP ZAP report intake,MISSING,VERIFIED,"Saved ZAP Traditional JSON/XML fixture parsing, redaction, deduplication and scope validation.",Verify broader supported dialects when representative approved reports are available.
+C07,Nmap report intake,MISSING,VERIFIED,Saved Nmap XML open service inventory parsing with redaction and deduplication.,Verify broader supported dialects when representative approved reports are available.
+D01,Deterministic evaluation,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Independently annotate representative holdout cases.
+D02,Reviewed educational knowledge,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Add reviewed facts with source and caveat checks.
+D03,Live Gemini inference,UNVERIFIED,UNVERIFIED,Phase 7 evidence carried forward.,Capture same-build authorized live Gemini evidence separately.
+D04,Live Ollama inference,UNVERIFIED,UNVERIFIED,Phase 7 evidence carried forward.,Capture same-build authorized live Ollama inference separately.
+D05,Research evaluation runner,PARTIAL,PARTIAL,Phase 7 evidence carried forward.,"Collect two independent reviews, adjudicate, and evaluate a grouped holdout."
+D06,Learned runtime classification,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Verify independent classification metrics and versioned model integration.
+D07,Learned prioritization,MISSING,MISSING,Deterministic triage guidance shipped. Learned prioritization still lacks independent ground truth.,Collect separate reviewer priority labels and evaluate the fixed Medium baseline on a grouped holdout.
+D08,Confidence calibration,MISSING,MISSING,Phase 7 evidence carried forward.,Supply independent validation and test labels and three frozen margins with at least ten cases per class per split.
+D09,Duplicate matching evaluation,PARTIAL,PARTIAL,Exact saved-rule duplicate candidates and import deduplication shipped. Independent pair evaluation remains open.,"Collect independent duplicate and non-duplicate pairs, including hard negatives, and report pairwise metrics."
+E01,Scope and references,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Keep exact saved finding ID on every claimed reference.
+E02,Public Gemini educational routing,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Assert forbidden content never reaches mock provider.
+E03,Explicit counts and long unrestricted output,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Protect explicit-only validation and one bounded correction.
+E04,Urdu and follow-up interpretation,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Interpret explicit Urdu-script rewrite as a translation/reformat with prior list intact.
+E05,Stream and controls,PARTIAL,PARTIAL,Phase 7 evidence carried forward.,Complete repeated controlled streaming and browser coverage with mandatory assertions.
+E06,Provider and source labeling,PARTIAL,PARTIAL,Phase 7 evidence carried forward.,Keep actual source and selected provider separate; verify provider-specific live limitations separately.
+E07,Guided review,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Retain evidence boundaries for each preset.
+E08,Conversation persistence and scoped clear,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Prove clearing one scope leaves another intact.
+F01,Source IDs and evidence locators,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Ensure displayed links focus saved intended finding.
+F02,Input redaction and privacy boundaries,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Add credential-shape and cross-project regression cases.
+F03,Revision isolation,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Keep decisions anchored to immutable revision.
+F04,Manual review decisions,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Verify reviewer attribution in each exported format.
+F05,Dedup rules,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Prove accepted pairs do not collapse separate evidence.
+F06,Abstention and support,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Blind-score support on an independent set.
+F07,Severity and confidence,PARTIAL,PARTIAL,Source and confidence provenance is visible. Independent correctness and calibration remain open.,Independently evaluate severity and evidence confidence on an approved reviewed set.
+F08,ASVS scoped coverage,VERIFIED,VERIFIED,"Four-state sample verification, evidence references and same-scope history implemented.",Prevent interpretation as a complete ASVS result.
+G01,Defensive remediation guidance,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Check rationale and limitations for each covered control.
+G02,Owner and follow-up closure,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,"Exercise assignment, reopen and qualify closure against separate evidence."
+G03,Before/after analysis,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Test incomplete sample remains out-of-scope.
+G04,Status notes and persistence,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Trace notes and decision owner to exported snapshot.
+G05,Resolution evidence,PARTIAL,PARTIAL,Cookie flag retests added. Matched response and positive evidence are required. Cookie identity and unsupported finding types remain outside this scope.,"Prove additional supported finding types with affirmative, later, comparable saved evidence."
+H01,Technical report exports,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,"Keep methodology, severity and supported scope consistent."
+H02,Executive report,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Deliver a scoped executive brief tied to same record.
+H03,CycloneDX SBOM export,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Verify package counts and unavailable export status on other profiles.
+H04,Disclosure drafting,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Keep draft context and explicit demo scope.
+H05,Training materials,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Keep approved fixtures reproducible without hosting.
+H06,Flagged evidence reports,PARTIAL,PARTIAL,Technical PDF export verified. Managed reviewed-PDF native save remains a separate open check.,Resolve or document managed native PDF policy and verify frozen report last-page content and identity.
+H07,Responsive verification,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Verify matching fixture state at three widths and no overflow.
+H08,Isolated Windows build,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Reproduce clean-machine install separately with pinned media.
+H09,Database readiness,PARTIAL,PARTIAL,SQLite concurrent review and existing migrations/recovery covered by tests. PostgreSQL and Docker runtime remain unverified.,"Validate PostgreSQL, concurrent processes and a cross-store operational recovery procedure."
+X01,Threat map simulation,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Keep simulation label near visualization.
+X02,Workspace settings and logs,PARTIAL,PARTIAL,Phase 7 evidence carried forward.,Complete remaining workspace preferences and log scenarios beyond the verified Settings and Logs routes.
+X03,Assessment controls and reconnect,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Check reconnect and concurrency under approved synthetic load.
+X04,Accessibility,PARTIAL,PARTIAL,ASVS table keyboard and responsive behavior tested. Manual assistive technology coverage remains open.,Reproduce stable matching screenshots and perform manual assistive technology checks.
+X05,Engine inventory,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Assert descriptor acceptance matches backend inputs.
+X06,Production deployment,UNVERIFIED,UNVERIFIED,Phase 7 evidence carried forward.,Verify full backend deployment and persistence separately from the published static demo.
+X07,Evidence CLI,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Exercise each CLI subcommand against bundled fixtures.
+X08,Notebook/experimental artifacts,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Provide versioned experimental artifacts and protocol.
+X09,Technology hints,VERIFIED,VERIFIED,Phase 7 evidence carried forward.,Distinguish weak hints from definitive fingerprint.

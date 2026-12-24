@@ -26,6 +26,7 @@ from .artifact_engines import ArtifactInput, ENGINES, review_artifact
 from .assessment import PROFILES, authorize_private_target, normalize
 from .captures import CaptureImport, review_capture
 from .coverage import compare, coverage
+from .finding_guidance import review_context
 from .evidence_api import router as evidence_router
 from .evidence_review import digest
 from .ingress import BoundedApiBody, DOCS_CSP, WORKSPACE_CSP
@@ -610,9 +611,35 @@ async def disclosure(job_id: str, body: Disclosure):
     return item["disclosure"]
 
 
+@app.get("/api/jobs/{job_id}/findings/{finding_id}/review-context")
+def finding_review_context(job_id: str, finding_id: str):
+    item = get(job_id)
+    finding = next((entry for entry in item["findings"] if entry["id"] == finding_id), None)
+    if finding is None:
+        raise HTTPException(404, "Finding not found in this assessment.")
+    return review_context(item, finding)
+
+
 @app.get("/api/jobs/{job_id}/coverage")
 def control_coverage(job_id: str):
-    return coverage(get(job_id))
+    item = get(job_id)
+    result = coverage(item)
+    def previous_match(row):
+        if row["created"] >= item["created"]:
+            return False
+        try:
+            compare(row, item)
+        except ValueError:
+            return False
+        return True
+
+    previous = store.comparable_jobs(item, previous_match, 10)
+    result["verification_history"] = [
+        {"assessment_id": row["id"], "created": row["created"],
+         "states": {entry["id"]: entry["verification"]["state"] for entry in coverage(row)["controls"]}}
+        for row in previous
+    ]
+    return result
 
 
 @app.get("/api/jobs/{job_id}/regression/{baseline_id}")
@@ -655,6 +682,7 @@ def report(
     format: Literal["json", "csv", "html", "pdf", "sarif", "cyclonedx"],
     view: Literal["technical", "executive"] = "technical",
     include_impact: bool = False,
+    include_verification: bool = False,
 ):
     item = get(job_id)
     if format == "cyclonedx" and item["profile"] != "dependency":
@@ -662,7 +690,8 @@ def report(
     if view == "executive" and format not in {"pdf", "html"}:
         raise HTTPException(422, "Executive summaries are available as PDF or HTML.")
     advisory = impact.report_predictions(item) if include_impact and format in {"html", "pdf", "json"} else None
-    content, media_type = reports.render(item, format, executive=view == "executive", impact_advisory=advisory)
+    content, media_type = reports.render(item, format, executive=view == "executive", impact_advisory=advisory,
+                                         include_verification=include_verification)
     extension = "cdx.json" if format == "cyclonedx" else format
     suffix = "-executive" if view == "executive" else ""
     return Response(content, media_type=media_type, headers={

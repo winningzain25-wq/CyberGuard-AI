@@ -101,6 +101,11 @@
       },
       "certificate": null,
       "cookies": 1,
+      "cookie_policy": {
+        "secure": 0,
+        "httponly": 1,
+        "samesite": 1
+      },
       "technologies": [
         {
           "header": "server",

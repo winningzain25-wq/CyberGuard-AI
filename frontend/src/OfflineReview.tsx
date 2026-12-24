@@ -18,7 +18,10 @@ type Engine = {
 }
 type Coverage = {
   standard: string; reference: string;
-  controls: { id: string; title: string; status: string; samples: number; evidence: string[]; limitation: string }[];
+  controls: { id: string; title: string; status: string; samples: number; evidence: string[]; limitation: string;
+    verification?: { state: string; expected: string; remediation: string;
+      observations: { state: string; observed: string; evidence_ref: string | null }[] } }[]
+  verification_history?: { assessment_id: string; created: string; states: Record<string, string> }[];
 }
 type Comparison = Pick<Job, 'findings'>['findings']
 type Regression = { new: Comparison; persistent: Comparison; absent: Comparison; out_of_scope: Comparison; limitation: string }
@@ -86,6 +89,8 @@ export function OfflineReview({ mode, project, job, onComplete }: {
         <option value="">SARIF, npm audit or CycloneDX</option>
         <option value="gitleaks">Gitleaks JSON</option><option value="osv">OSV-Scanner JSON</option>
         <option value="trivy">Trivy JSON</option><option value="semgrep">Semgrep CE JSON</option>
+        <option value="zap-json">OWASP ZAP JSON</option><option value="zap-xml">OWASP ZAP XML</option>
+        <option value="nmap-xml">Nmap XML</option>
       </select></label>}
       <label>Artifact file<input type="file" onChange={event => setFile(event.target.files?.[0] ?? null)} required /></label>
       <label className="checkbox"><input type="checkbox" checked={authorized} required
@@ -137,10 +142,23 @@ export function ControlCoverage({ job }: { job: Job | null }) {
       {result && <>
         <p><a href={result.reference} target="_blank" rel="noreferrer">{result.standard}</a> · {result.controls.length} mapped controls</p>
         <p>Coverage describes the selected evidence sample. Untested controls remain untested.</p>
-        <div className="table-scroll"><table><thead><tr><th>Control</th><th>Sample status</th><th>Evidence and limitations</th></tr></thead>
+        <div className="scroll-x" tabIndex={0} role="region" aria-label="ASVS verification table"><table><thead><tr><th scope="col">Control</th><th scope="col">Sample status</th><th scope="col">Evidence and limitations</th></tr></thead>
           <tbody>{result.controls.map(control => <tr key={control.id}><td>{control.id}<br />{control.title}</td>
-            <td><Badge value={control.status} /></td><td>{control.samples} response samples · {control.evidence.length} observations<br />{control.limitation}</td>
+            <td><Badge value={control.verification?.state ?? control.status} /></td><td>{control.limitation}
+              {control.verification && <details><summary>Expected and observed evidence</summary>
+                <p>Expected: {control.verification.expected}</p>
+                {control.verification.observations.length ? <ul>{control.verification.observations.map((row, index) => <li key={index}>
+                  {row.state}. {row.observed} {row.evidence_ref && <code>{row.evidence_ref}</code>}
+                </li>)}</ul> : <p>No applicable evidence was recorded.</p>}
+                <p>Remediation: {control.verification.remediation}</p>
+              </details>}</td>
           </tr>)}</tbody></table></div>
+        {!!result.verification_history?.length && <details><summary>Comparable verification history</summary>
+          {result.verification_history.map(entry => <div key={entry.assessment_id}>
+            <strong>{datetime(entry.created)}</strong>
+            <ul>{Object.entries(entry.states).map(([id, state]) => <li key={id}>{id}. {state}</li>)}</ul>
+          </div>)}
+        </details>}
       </>}
     </div>
   </Panel>

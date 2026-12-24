@@ -5,10 +5,14 @@ from enum import Enum
 import re
 
 from .coverage import compare
+from .control_verification import cookie_signal
 from .evidence_review import utc
 from .jobs import now
 
 CONTROLS = {
+    "Cookie issued without Secure": ("cookie-secure", "secure"),
+    "Cookie issued without HttpOnly": ("cookie-httponly", "httponly"),
+    "Cookie issued without explicit SameSite": ("cookie-samesite", "samesite"),
     "HSTS policy absent": ("hsts", "strict-transport-security"),
     "Content Security Policy header absent": ("csp", "content-security-policy"),
     "Content type sniffing protection absent": ("mime", "x-content-type-options"),
@@ -89,6 +93,8 @@ def signal(response, rule, header):
     status = response.get("status")
     if not isinstance(headers, dict) or type(status) is not int or not 200 <= status < 300:
         return None
+    if rule.startswith("cookie-"):
+        return cookie_signal(response, header)
     if rule == "hsts" and not response["url"].startswith("https://"):
         return None
     if rule != "hsts" and "text/html" not in str(headers.get("content-type", "")).lower():
@@ -135,15 +141,21 @@ def retest(finding, baseline, current):
         return Result.INSUFFICIENT, {"reason": "Comparable response collection times were not recorded."}
     if second <= first:
         raise ValueError("The retest requires a later recorded collection time.")
+    cookie = rule.startswith("cookie-")
+    if cookie and before[0][1].get("cookies") != response.get("cookies"):
+        return Result.INSUFFICIENT, {"reason": "Saved cookie counts differ. Collect comparable cookie metadata."}
     observed = signal(response, rule, header)
     if observed is None:
         return Result.INSUFFICIENT, {"reason": "The later response does not establish that this check applies."}
+    evidence_field = "cookie_policy" if cookie else "headers"
     receipt = {
-        "baseline_pointer": f"/responses/{before[0][0]}/headers/{header}",
-        "retest_pointer": f"/responses/{index}/headers/{header}",
+        "baseline_pointer": f"/responses/{before[0][0]}/{evidence_field}/{header}",
+        "retest_pointer": f"/responses/{index}/{evidence_field}/{header}",
         "method": method, "http_status": response["status"], "header": header, "retest_collected_at": second,
         "expected_header_observed": observed,
     }
+    if cookie:
+        receipt["limitation"] = "Saved flag counts only. Cookie identity and policy values were not recorded."
     still_observed = any(row["resource"] == resource and control_key(row) == control for row in current["findings"])
     if observed and still_observed:
         return Result.INSUFFICIENT, {**receipt, "reason": "Saved finding and response evidence disagree."}

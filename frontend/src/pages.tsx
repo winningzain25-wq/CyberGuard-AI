@@ -26,6 +26,25 @@ function FindingImpact({ jobId, findingId }: { jobId: string; findingId: string 
   </section>
 }
 
+type Guidance = { priority: string; rationale: string; source: string; evidence_refs: string[]; duplicate_candidates: string[] }
+
+function ReviewContext({ job, item }: { job: Job; item: Finding }) {
+  const [context, setContext] = useState<Guidance | null>(null)
+  useEffect(() => {
+    let active = true
+    void api<Guidance>('/jobs/' + encodeURIComponent(job.id) + '/findings/' +
+      encodeURIComponent(item.id) + '/review-context').then(value => { if (active) setContext(value) })
+      .catch(() => { if (active) setContext(null) })
+    return () => { active = false }
+  }, [job, item.id])
+  return context && <section aria-label="Review guidance">
+    <h3>{context.priority}</h3>
+    <p>{context.rationale}</p>
+    <p>{context.source}{context.evidence_refs.map(ref => <code key={ref}> {ref}</code>)}</p>
+    {!!context.duplicate_candidates.length && <p>Similar saved findings for manual duplicate review: {context.duplicate_candidates.join(', ')}</p>}
+  </section>
+}
+
 type FindingActionProps = {
   job: Job; finding: Finding; update: (job: Job) => void; fail: (error: unknown) => void;
 }
@@ -174,7 +193,7 @@ export function Inspector({ job, selected, select, update, fail, review = false,
           {!readOnly && <RemediationTracking key={job.id + item.id} job={job} finding={item} update={update} fail={fail} history={history} />}
         </>}
         {tab === 'References' && item.references.map(url => <p key={url}><a href={url} target="_blank" rel="noreferrer">{url}</a></p>)}
-        {tab === 'Finding History' && <>{review && <label>Review reason<select value={reason} onChange={event => setReason(event.target.value)}>
+        {tab === 'Finding History' && <>{!readOnly && <ReviewContext key={job.id + item.id} job={job} item={item} />}{review && <label>Review reason<select value={reason} onChange={event => setReason(event.target.value)}>
           {['Manual review', 'Rule does not apply', 'Insufficient evidence', 'Retest reviewed'].map(value => <option key={value}>{value}</option>)}
         </select></label>}<label>Review status<select aria-label="Review status" value={item.status} disabled={readOnly || !completed(job)} onChange={event => {
           api<Job>('/jobs/' + job.id + '/findings/review', 'POST', { finding: item.id, status: event.target.value, expected_version: item.history?.length ?? 0, reason }).then(update).catch(fail)
@@ -518,10 +537,12 @@ export function History({ history, job, select, removed, fail }: {
 }
 export function Reports({ job, impactEnabled = false }: { job: Job | null; impactEnabled?: boolean }) {
   const [includeImpact, setIncludeImpact] = useState(false)
+  const [includeVerification, setIncludeVerification] = useState(false)
   const addImpact = impactEnabled && completed(job) && includeImpact
   const reportUrl = (format: string, executive = false) => {
     if (submissionMode) return '/submission/' + (executive ? 'executive.pdf' : 'report.' + format)
     const params = new URLSearchParams()
+    if (includeVerification && format === "json") params.set("include_verification", "true")
     if (executive) params.set('view', 'executive')
     if (addImpact && ['pdf', 'html', 'json'].includes(format)) params.set('include_impact', 'true')
     return '/api/jobs/' + job?.id + '/reports/' + format + (params.size ? '?' + params.toString() : '')
@@ -532,6 +553,8 @@ export function Reports({ job, impactEnabled = false }: { job: Job | null; impac
     <div className="toolbar"><a className="button compact" href={reportUrl('pdf', true)}>Executive summary PDF</a>
       {impactEnabled && completed(job) && <label><input type="checkbox" checked={includeImpact}
         onChange={event => setIncludeImpact(event.target.checked)} /> Include AI impact suggestions in PDF, HTML and JSON</label>}
+      {!submissionMode && completed(job) && <label><input type="checkbox" checked={includeVerification}
+        onChange={event => setIncludeVerification(event.target.checked)} /> Include verification evidence in JSON</label>}
     </div>
     <div className="report-grid">{[['pdf', 'Printable report'], ['json', 'Structured evidence'], ['csv', 'Findings spreadsheet'], ['html', 'Standalone report'], ['sarif', 'SARIF observations'], ...(job.profile === 'dependency' ? [['cyclonedx', 'CycloneDX inventory']] : [])].map(([format, label]) =>
       <a className="report-link" key={format} href={reportUrl(format)} download={'cyberguard-' + job.id + (format === 'cyclonedx' ? '.cdx.json' : '.' + format)}><FileText size={24} /><strong>{format.toUpperCase()}</strong><span>{label}</span><Download size={16} /></a>)}</div>

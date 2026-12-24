@@ -7,6 +7,10 @@ The report covers system architecture, delivered workflows, the trained offline 
 - [Read the complete project report](docs/complete-project-report.md)
 - [Download the complete project report PDF](docs/complete-project-report.pdf)
 
+## Phase 8 security verification
+
+[Offline verification, laboratory results and demo command](docs/phase8-verification.md) · [Reconciled feature checklist](docs/phase8-feature-checklist.csv)
+
 ## Phase 7 verification
 
 [Phase 7 results and the one-command Windows demo](docs/phase7-verification.md) · [Independent evaluation guide](docs/phase7-independent-review.md)

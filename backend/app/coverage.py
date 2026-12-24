@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from .control_verification import control_result
+
 ASVS_REF = "https://github.com/OWASP/ASVS/tree/v5.0.0/5.0/en"
 HTTP_MODES = {"quick", "comprehensive", "private", "capture", "demo"}
 
@@ -71,8 +73,10 @@ def coverage(job):
         controls.append({
             "id": "v5.0.0-" + control.id, "title": control.title, "status": status,
             "evidence": [item["id"] for item in evidence], "samples": len(matched), "limitation": control.guidance,
+            "verification": control_result(job, control.missing, available),
         })
-    return {"standard": "OWASP ASVS 5.0.0", "reference": ASVS_REF, "controls": controls}
+    return {"standard": "OWASP ASVS 5.0.0", "reference": ASVS_REF, "controls": controls,
+            "verification_version": "saved-configuration-1", "limitation": "States describe sampled configuration checks, not full requirement or application conformance."}
 
 
 def compare(baseline, current):

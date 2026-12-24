@@ -290,6 +290,8 @@ def inspect_response(url, status, headers, body, cert, duration):
         "url": url, "status": status, "duration": duration, "method": "GET", "sample_bytes": len(body),
         "headers": {key: value[:350] for key, value in values.items() if key in safe_header_names - {"content-security-policy", "access-control-allow-origin"}},
         "certificate": certificate, "cookies": len(cookies),
+        "cookie_policy": {flag: sum(flag in cookie for cookie in cookies)
+                          for flag in ("secure", "httponly", "samesite")},
         "technologies": [{"header": name, "value": values[name][:150], "confidence": "Self-reported"}
                          for name in ("server", "x-powered-by") if values.get(name)],
     }
