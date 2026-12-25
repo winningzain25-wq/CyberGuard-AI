@@ -113,6 +113,7 @@ table { border-collapse: collapse; width: 100%; text-align: left; }
 th, td { padding: 8px 11px; border-bottom: 1px solid #142e38; vertical-align: top; }
 th { color: var(--muted); font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; background: #0b1920; white-space: nowrap; }
 td { font-size: .93rem; overflow-wrap: anywhere; }
+.findings-table-label { display: none; }
 .link-button { border: 0; padding: 0; color: #8ff6ff; background: none; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 .split { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 2.4fr); gap: 13px; align-items: start; }
 .inspector { grid-template-columns: minmax(230px, .85fr) minmax(0, 2fr); }
@@ -177,8 +178,19 @@ td { font-size: .93rem; overflow-wrap: anywhere; }
   .profile-grid, .knowledge { grid-template-columns: 1fr; }
   .view { gap: 10px; }
   .main { min-height: 55vh; }
+  .findings-table, .findings-table tbody { display: block; }
+  .findings-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .findings-table tbody tr { display: block; padding: 7px 11px; border-bottom: 1px solid #142e38; }
+  .findings-table tbody td { display: grid; grid-template-columns: minmax(0, 7.4rem) minmax(0, 1fr); gap: 8px; padding: 4px 0; border: 0; }
+  .findings-table-label { display: block; color: var(--muted); font-family: inherit; }
+  .findings-table .badge { justify-self: start; }
 }
 @media (max-width: 390px) {
   .page-heading { margin-bottom: 13px; }
+  .asvs-table table { table-layout: fixed; }
+  .asvs-table th, .asvs-table td { padding-inline: 5px; }
+  .asvs-table th, .asvs-table .badge { white-space: normal; overflow-wrap: anywhere; }
+  .asvs-table th:first-child { width: 26%; }
+  .asvs-table th:nth-child(2) { width: 24%; }
+  .asvs-table ul { padding-inline-start: 16px; }
 }
-

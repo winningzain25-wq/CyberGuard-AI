@@ -21,9 +21,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
+from . import live_approval, passive_zap, verification, zap_runtime
 from . import analyst, analyst_chat, education_knowledge, gemini_analyst, gemini_education, reports, store, structured_analyst
 from .artifact_engines import ArtifactInput, ENGINES, review_artifact
-from .assessment import PROFILES, authorize_private_target, normalize
+from .assessment import PROFILES
 from .captures import CaptureImport, review_capture
 from .coverage import compare, coverage
 from .finding_guidance import review_context
@@ -48,9 +49,18 @@ ARTIFACT_ACTIVE = False
 @asynccontextmanager
 async def lifespan(_app):
     store.initialize()
-    yield
-    for job_id in list(ACTIVE):
-        await stop(ACTIVE[job_id], "Stopped during server shutdown")
+    if getattr(_app.state, "local_instance", None):
+        await zap_runtime.restore()
+    startup = asyncio.create_task(autostart_passive())
+    try:
+        yield
+    finally:
+        startup.cancel()
+        await asyncio.gather(startup, return_exceptions=True)
+        for job in list(ACTIVE.values()):
+            await stop(job, "Stopped during server shutdown")
+        if getattr(_app.state, "local_instance", None):
+            await zap_runtime.close()
 
 
 app = FastAPI(title="CyberGuard AI", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
@@ -97,6 +107,13 @@ class Start(BaseModel):
     profile: Literal["quick", "comprehensive", "private", "demo"]
     project: str = Field(default="Default workspace", min_length=1, max_length=80)
     exclusions: list[str] = Field(default_factory=list, max_length=20)
+    unified: bool = False
+
+
+class PassiveStart(BaseModel):
+    target: str = Field(min_length=1, max_length=2048)
+    project: str = Field(default="Default workspace", min_length=1, max_length=80)
+    mode: Literal["public", "private"] = "public"
 
 
 class Review(BaseModel):
@@ -162,49 +179,61 @@ async def status(request: Request):
             "gemini": gemini_analyst.provider_status(), "impact_ml": impact.enabled()}
 
 
-@app.get("/api/knowledge")
-def knowledge():
-    return analyst.articles()
-
-
-@app.get("/api/jobs")
-async def history(limit: int | None = Query(default=None, ge=1, le=200), offset: int = Query(default=0, ge=0)):
-    fields = ("id", "target", "project", "created", "profile", "status", "requests")
-    return [{**{key: job[key] for key in fields}, "count": len(job["findings"])}
-            for job in store.list_jobs(limit=limit, offset=offset)]
-
-
-@app.post("/api/jobs", status_code=201)
-async def start(body: Start):
-    global LAST_NETWORK
-    if ACTIVE or ARTIFACT_ACTIVE:
-        raise HTTPException(409, "An assessment is already active.")
-    target = "https://training.example/" if body.profile == "demo" else body.target
-    private_address = None
-    local_lab = False
+@app.get("/api/local-zap/status")
+async def local_zap_status():
     try:
-        if body.profile == "private":
-            target, private_address, local_lab = authorize_private_target(
-                target,
-                os.getenv("PRIVATE_ASSESSMENT_SCOPES") or "{}",
-                os.getenv("LOCAL_LAB_SCOPES") or "{}",
-            )
-        else:
-            target = normalize(target)
-    except PermissionError as error:
-        raise HTTPException(403, str(error)) from error
+        return await passive_zap.health(passive_zap.config())
+    except passive_zap.ZapUnavailable as error:
+        return {"state": "unavailable", "limitation": str(error)}
+
+
+class ManagedZapSetting(BaseModel):
+    enabled: bool
+
+
+@app.get("/api/local-zap/installation")
+async def zap_installation(project: str = Query(default="Default workspace", min_length=1, max_length=80)):
+    result = zap_runtime.inventory()
+    result["can_manage"] = bool(getattr(app.state, "local_instance", None))
+    result["external"] = bool(os.getenv("CYBERGUARD_ZAP_PORT"))
+    result["evidence_compatibility"] = (
+        "Saved HTTP summaries are not supported by ZAP offline import. Eligible current root exchanges can "
+        "be processed in an isolated managed ZAP session."
+    )
+    latest = store.latest_zap_sync(project)
+    if latest:
+        result.update(last_sync=latest["synced"], observations=latest.get("unique", 0))
+    return result
+
+
+@app.post("/api/local-zap/installation")
+async def set_zap_installation(body: ManagedZapSetting, request: Request):
+    if not getattr(app.state, "local_instance", None) or request.client is None or request.client.host != "127.0.0.1":
+        raise HTTPException(403, "Manage ZAP from the local Windows launcher.")
+    if os.getenv("CYBERGUARD_ZAP_PORT"):
+        raise HTTPException(409, "This application uses an externally configured ZAP service.")
+    if ACTIVE:
+        raise HTTPException(409, "Finish the active assessment before changing the ZAP integration.")
+    try:
+        await zap_runtime.configure(body.enabled)
     except ValueError as error:
-        raise HTTPException(422, str(error)) from error
-    if any(not path.startswith("/") or len(path) > 250 or any(character in path for character in "%\\?#") for path in body.exclusions):
-        raise HTTPException(422, "Exclusions must be absolute URL paths without encoded characters, queries, or fragments.")
-    if body.profile != "demo":
-        if time.monotonic() - LAST_NETWORK < 15:
-            raise HTTPException(429, "Wait 15 seconds between network assessment starts.")
-        LAST_NETWORK = time.monotonic()
-    excluded = [normpath("/" + path.lstrip("/")) for path in body.exclusions]
-    job = ActiveJob(create(target, body.profile, body.project.strip() or "Default workspace", excluded), private_address=private_address)
-    if local_lab:
-        job.item["local_lab"] = True
+        raise HTTPException(422, str(error)) from None
+    return zap_runtime.inventory()
+
+
+@app.get("/api/local-zap/scopes")
+def passive_scopes(project: str = Query(default="Default workspace", min_length=1, max_length=80)):
+    try:
+        approvals = live_approval.read_approvals().values()
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    return [{"url": row.origin + path, "mode": row.mode, "expires": row.expiry.isoformat()}
+            for row in approvals if row.project == project and row.expiry > live_approval.utc_now()
+            for path in sorted(row.paths)]
+
+
+def launch(job):
+    verification.begin(job.item)
     job.gate.set()
     job.publish("Assessment queued")
     job_id = job.item["id"]
@@ -214,6 +243,113 @@ async def start(body: Start):
     return job.item
 
 
+@app.post("/api/local-zap/assessments", status_code=201)
+async def start_passive(body: PassiveStart):
+    if ACTIVE or ARTIFACT_ACTIVE:
+        raise HTTPException(409, "An assessment is already active.")
+    project = body.project.strip() or "Default workspace"
+    try:
+        if passive_zap.config() is None:
+            raise passive_zap.ZapUnavailable("Configure a trusted local ZAP instance first.")
+        target, _, _, approval = await live_approval.authorize(
+            body.target, "private" if body.mode == "private" else "quick", project)
+        if approval is None:
+            raise PermissionError("Add the website to the expiring project approval registry before passive synchronization.")
+        passive_zap.require_project_scope(approval, target)
+    except passive_zap.ZapUnavailable as error:
+        raise HTTPException(503, str(error)) from None
+    except PermissionError as error:
+        raise HTTPException(403, str(error)) from None
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    if ACTIVE or ARTIFACT_ACTIVE:
+        raise HTTPException(409, "An assessment is already active.")
+    item = create(target, "zap-passive", project, [])
+    item["authorization"] = {"mode": "dns-verified" if approval.token else "operator-approved private pin",
+                             "expires": approval.expiry.isoformat(), "origin": approval.origin,
+                             "paths": [urlsplit(target).path]}
+    return launch(ActiveJob(item, approval=approval))
+
+
+async def autostart_passive():
+    target = os.getenv("CYBERGUARD_ZAP_AUTO_TARGET")
+    if target:
+        try:
+            await zap_runtime.wait_for_managed_startup()
+            await start_passive(PassiveStart(target=target,
+                project=os.getenv("CYBERGUARD_ZAP_AUTO_PROJECT", "Default workspace"),
+                mode=os.getenv("CYBERGUARD_ZAP_AUTO_MODE", "public")))
+        except (HTTPException, ValueError):
+            # Health and approval errors remain available through the interactive actions.
+            import logging
+            logging.getLogger(__name__).warning("Configured passive synchronization could not start.")
+
+
+@app.get("/api/knowledge")
+def knowledge():
+    return analyst.articles()
+
+
+@app.get("/api/jobs")
+def history(limit: int | None = Query(default=None, ge=1, le=200), offset: int = Query(default=0, ge=0)):
+    return store.history_summary(limit=limit, offset=offset)
+
+
+@app.post("/api/website-approval")
+async def website_approval(body: Start):
+    if body.profile == "demo":
+        raise HTTPException(422, "Choose a live review profile to check an approved website.")
+    try:
+        _, _, local_lab, approval = await live_approval.authorize(
+            body.target, body.profile, body.project.strip() or "Default workspace")
+    except PermissionError as error:
+        raise HTTPException(403, str(error)) from None
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    return {"status": "Registered localhost" if local_lab else
+            "DNS ownership verified" if approval.token else "Private endpoint approved",
+            "expires": approval.expiry.isoformat() if approval else None}
+
+
+@app.post("/api/jobs", status_code=201)
+async def start(body: Start):
+    global LAST_NETWORK
+    if ACTIVE or ARTIFACT_ACTIVE:
+        raise HTTPException(409, "An assessment is already active.")
+    target = "https://training.example/" if body.profile == "demo" else body.target
+    project = body.project.strip() or "Default workspace"
+    private_address, local_lab, approval = None, False, None
+    if body.profile != "demo":
+        try:
+            target, private_address, local_lab, approval = await live_approval.authorize(target, body.profile, project)
+        except PermissionError as error:
+            raise HTTPException(403, str(error)) from None
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        if ACTIVE or ARTIFACT_ACTIVE:
+            raise HTTPException(409, "An assessment is already active.")
+    if any(not path.startswith("/") or len(path) > 250 or any(character in path for character in "%\\?#") for path in body.exclusions):
+        raise HTTPException(422, "Exclusions must be absolute URL paths without encoded characters, queries, or fragments.")
+    if body.profile != "demo":
+        if time.monotonic() - LAST_NETWORK < 15:
+            raise HTTPException(429, "Wait 15 seconds between network assessment starts.")
+        LAST_NETWORK = time.monotonic()
+    excluded = [normpath("/" + path.lstrip("/")) for path in body.exclusions]
+    job = ActiveJob(create(target, body.profile, project, excluded),
+                    private_address=private_address, approval=approval)
+    if body.unified:
+        job.item["unified"] = {"configuration": "pending", "pdf": "pending"}
+    if approval:
+        job.item["authorization"] = {"mode": "dns-verified" if approval.token else "operator-approved private pin",
+                                     "expires": approval.expiry.isoformat(), "origin": approval.origin,
+                                     "paths": sorted(approval.paths)}
+    elif local_lab:
+        job.item["authorization"] = {"mode": "operator-approved local fixture", "paths": ["/"]}
+    if local_lab:
+        job.item["local_lab"] = True
+    return launch(job)
+
+
 @app.get("/api/jobs/{job_id}")
 async def details(job_id: str):
     return get(job_id)
@@ -221,10 +357,13 @@ async def details(job_id: str):
 
 @app.get("/api/jobs/{job_id}/findings/{finding_id}/impact")
 def saved_finding_impact(job_id: str, finding_id: str):
-    if not impact.enabled():
-        return impact.prediction("disabled")
     item = get(job_id)
     finding = pick(item, finding_id)
+    if item.get("impact_snapshot"):
+        advisory = item["impact_snapshot"]
+        return advisory["findings"].get(finding_id) or {key: value for key, value in advisory.items() if key != "findings"}
+    if not impact.enabled():
+        return impact.prediction("disabled")
     if item["status"] != "Complete":
         return impact.prediction("insufficient_evidence")
     return impact.finding_prediction(finding, impact.available_model())
@@ -243,6 +382,7 @@ async def artifact(body: ArtifactInput):
     ARTIFACT_ACTIVE = True
     try:
         job = await run_in_threadpool(review_artifact, body)
+        verification.begin(job)
         store.save(job)
         return job
     except ValueError as error:
@@ -259,11 +399,16 @@ async def import_capture(body: CaptureImport):
         job = review_capture(body)
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
+    verification.begin(job)
     store.save(job)
     return job
 
 
 async def stop(job, stage):
+    if job.item.get("unified"):
+        job.item["unified"]["pdf"] = "not-generated"
+    if job.item.get("zap_sync") is not None and (job.item["profile"] == "zap-passive" or job.item.get("unified")):
+        job.item["zap_sync"]["state"] = "stopped"
     job.publish(stage, "WARNING", status="Stopped", finished=now())
     job.task.cancel()
     await asyncio.gather(job.task, return_exceptions=True)
@@ -645,7 +790,17 @@ def control_coverage(job_id: str):
 @app.get("/api/jobs/{job_id}/regression/{baseline_id}")
 def regression(job_id: str, baseline_id: str):
     try:
-        return compare(get(baseline_id), get(job_id))
+        baseline, current = get(baseline_id), get(job_id)
+        result = compare(baseline, current)
+        verification = {}
+        for item in baseline["findings"]:
+            try:
+                status, evidence = workflow.retest(item, baseline, current)
+            except ValueError:
+                status, evidence = workflow.Result.INSUFFICIENT, {"reason": "Saved evidence was not comparable."}
+            verification[item["id"]] = {"status": status.value, "evidence": evidence}
+        result["verification"] = verification
+        return result
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
 
@@ -676,6 +831,15 @@ def assessment_trends(job_id: str, limit: int = Query(default=12, ge=1, le=30)):
     } for row in reversed(assessments)], "limitation": "Counts describe saved samples and operator decisions."}
 
 
+@app.get("/api/jobs/{job_id}/prepared-pdf")
+def prepared_report(job_id: str):
+    get(job_id)
+    content = store.prepared_pdf(job_id)
+    if content is None:
+        raise HTTPException(404, "An automatic PDF is not available for this assessment.")
+    return Response(content, media_type="application/pdf")
+
+
 @app.get("/api/jobs/{job_id}/reports/{format}")
 def report(
     job_id: str,
@@ -689,7 +853,7 @@ def report(
         raise HTTPException(404, "CycloneDX is available for npm inventory assessments.")
     if view == "executive" and format not in {"pdf", "html"}:
         raise HTTPException(422, "Executive summaries are available as PDF or HTML.")
-    advisory = impact.report_predictions(item) if include_impact and format in {"html", "pdf", "json"} else None
+    advisory = (item.get("impact_snapshot") or impact.report_predictions(item)) if include_impact and format in {"html", "pdf", "json"} else None
     content, media_type = reports.render(item, format, executive=view == "executive", impact_advisory=advisory,
                                          include_verification=include_verification)
     extension = "cdx.json" if format == "cyclonedx" else format
@@ -728,4 +892,3 @@ async def updates(websocket: WebSocket, job_id: str):
 assets = store.ROOT / "frontend" / "dist"
 if assets.is_dir():
     app.mount("/", StaticFiles(directory=assets, html=True), name="frontend")
-

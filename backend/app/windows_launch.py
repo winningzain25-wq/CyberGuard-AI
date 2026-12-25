@@ -198,11 +198,24 @@ async def serve_until_stopped(server, sock, stop_path):
 def run_server(port, *, desktop=False, local_only=False, setup=False):
     prerequisites()
     import uvicorn
+    from sqlalchemy.engine import make_url
 
     directory = data_dir()
-    with locked(directory / f"server-{port}.lock") as available, socket.socket() as sock:
+    default_db = ROOT / "cyberguard.sqlite3"
+    url = make_url(os.getenv("DATABASE_URL", f"sqlite:///{default_db.as_posix()}"))
+    if url.get_backend_name() == "sqlite" and url.database and (
+            url.database != ":memory:" and not url.query.get("uri")):
+        # Different listener ports can share a database, but startup recovery assumes one owner.
+        db_key = os.path.normcase(str(Path(url.database).resolve()))
+    else:
+        db_key = url.render_as_string(hide_password=True)
+    db_lock = directory.parent / (sha256(db_key.encode("utf-8")).hexdigest() + ".db.lock")
+    with (locked(directory / f"server-{port}.lock") as available,
+          locked(db_lock) as database_available, socket.socket() as sock):
         if not available:
             raise LaunchError(f"Port {port} is already reserved by CyberGuard. Stop that instance or choose another port.")
+        if not database_available:
+            raise LaunchError("Another local CyberGuard instance already owns this database. Use a separate database for a second instance.")
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         try:
             sock.bind(("127.0.0.1", port))

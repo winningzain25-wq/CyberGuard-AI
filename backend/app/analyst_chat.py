@@ -175,7 +175,11 @@ async def provider_plan(model, question, history, saved):
                 part = json.loads(line)
                 if not isinstance(part, dict) or part.get("error") or part.get("model", model) != model:
                     raise ValueError("Ollama returned an invalid stream.")
-                content += part.get("message", {}).get("content", "")
+                message = part.get("message", {})
+                chunk = message.get("content", "") if isinstance(message, dict) else None
+                if not isinstance(chunk, str):
+                    raise ValueError("Ollama returned invalid plan data.")
+                content += chunk
                 if len(content) > 4096:
                     raise ValueError("Ollama exceeded the review format limit.")
                 if part.get("done") is True:

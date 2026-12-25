@@ -88,7 +88,8 @@ export function Dashboard({ job, profile, history, select, startDemo, canStart }
   const responseCount = job?.responses.length ?? 0
   const certificate = job?.responses.find(item => item.certificate)?.certificate
   const running = job?.status === 'Running'
-  const pending = job && !['Running', 'Paused'].includes(job.status) ? 'Unavailable' : 'Pending'
+  const pending = job?.profile === 'zap-passive' ? 'Not tested' : job && !['Running', 'Paused'].includes(job.status) ? 'Unavailable' : 'Pending'
+  const liveChecks = job?.responses.flatMap(response => Object.entries(response.live_policy_checks ?? {})) ?? []
   const tlsStatus = certificate ? 'Verified' : job?.profile === 'capture' ? 'Not tested' : job?.profile === 'demo' ? 'Fixture' : pending
   const trends = history.filter(item => !['demo', 'capture'].includes(item.profile) && item.status === 'Complete' &&
     (!job || item.target === job.target)).slice(0, 12).reverse()
@@ -107,10 +108,36 @@ export function Dashboard({ job, profile, history, select, startDemo, canStart }
         <StatusTile title="Cookie Check" status={job?.responses.some(item => item.cookies > 0) ? 'Reviewed' : response ? job?.profile === 'capture' ? 'None captured' : 'None issued' : pending} icon={<Cookie size={16} />} running={running} />
       </div>
       <Panel title="Audit Configuration" right={<Badge value={job?.status ?? 'Standby'} />} className="hud-config">
-        <dl className="details"><dt>Profile</dt><dd>{profile}</dd><dt>Scope</dt><dd>{host}</dd><dt>Stage</dt><dd>{job?.stage ?? 'Awaiting assessment'}</dd></dl>
+        <dl className="details"><dt>Profile</dt><dd>{job?.profile === 'zap-passive' ? 'ZAP Passive Synchronization' : profile}</dd><dt>Scope</dt><dd>{host}</dd><dt>Stage</dt><dd>{job?.stage ?? 'Awaiting assessment'}</dd></dl>
         <div className="hud-panel-actions">
           <a className="button compact" href="#new-assessment">Profiles</a>
           <button type="button" className="button compact" disabled={!canStart} onClick={startDemo}>Run offline demo</button>
+          {job?.unified && <dl className="details">
+            <dt>Configuration review</dt><dd>{job.unified.configuration.replaceAll('-', ' ')}</dd>
+            <dt>Passive analysis</dt><dd>{job.zap_sync?.state.replaceAll('-', ' ') ?? (running ? 'Pending' : 'Not tested')}</dd>
+            <dt>AI analysis</dt><dd>{job.impact_snapshot?.status_label ?? (running ? 'Pending' : 'Not run')}</dd>
+            <dt>PDF report</dt><dd>{job.unified.pdf.replaceAll('-', ' ')}</dd>
+          </dl>}
+          {job?.zap_sync && <p>Local ZAP: {job.zap_sync.connection ?? job.zap_sync.state} {job.zap_sync.version}
+            {job.zap_sync.polls !== undefined && (' / ' + job.zap_sync.polls + ' polls')}
+            {job.zap_sync.traffic != null && (' / ' + job.zap_sync.traffic +
+              (job.zap_sync.state === 'analyzed' ? ' current exchange processed' : ' ZAP subtree messages'))}
+            {job.unified && job.zap_sync.traffic == null && ' / ZAP traffic count unavailable'}
+            {job.zap_sync.pending != null && (' / ' + job.zap_sync.pending + ' pending in ZAP')}
+            {job.zap_sync.synced && (' / Last sync ' + new Date(job.zap_sync.synced).toLocaleString())}
+            {job.zap_sync.error && (' / ' + job.zap_sync.error)}
+            {job.zap_sync.connection_error && (' / ' + job.zap_sync.connection_error)}
+            {job.zap_sync.state === 'insufficient-traffic' && ' Insufficient traffic for passive assessment.'}
+            {job.zap_sync.received !== undefined && (' / ' + job.zap_sync.unique + ' alerts retained')}. {job.zap_sync.limitation}</p>}
+          {!!job?.unified?.coverage?.length && <details><summary>Evidence coverage and untested areas</summary>
+            <ul>{job.unified.coverage.map(area => <li key={area.name}>{area.name}. {area.state}. {area.detail}</li>)}</ul>
+          </details>}
+          {job?.authorization && <p>Scope authorization: {job.authorization.mode}</p>}
+          {!!liveChecks.length && <details><summary>Observed response policy checks</summary>
+            <ul>{liveChecks.map(([key, row], index) => <li key={key + index}>
+              {row.expected} . {row.state} . {row.observed}
+            </li>)}</ul>
+          </details>}
         </div>
       </Panel>
     </div>
@@ -176,4 +203,3 @@ export function Dashboard({ job, profile, history, select, startDemo, canStart }
     <Panel title="Recorded Findings"><FindingsTable findings={findings} select={select} /></Panel>
   </div>
 }
-

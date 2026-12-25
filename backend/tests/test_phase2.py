@@ -122,7 +122,7 @@ def test_parallel_assessment_edits_serialize_and_failed_edit_rolls_back(client):
 def test_storage_error_response_has_no_backend_exception(client, monkeypatch):
     def unavailable(*_args, **_kwargs):
         raise sqlite3.OperationalError("private-storage-error-marker")
-    monkeypatch.setattr(store, "list_jobs", unavailable)
+    monkeypatch.setattr(store, "history_summary", unavailable)
     response = client.get("/api/jobs")
     assert response.status_code == 503
     assert "Local storage" in response.text and "private-storage-error-marker" not in response.text
@@ -176,7 +176,7 @@ def test_urdu_script_translation_retains_point_count():
 
 @pytest.mark.parametrize("profile, expected, dns", [
     ("quick", ("https://phase2.example/",), False),
-    ("comprehensive", ("http://phase2.example/", "https://phase2.example/"), True),
+    ("comprehensive", ("https://phase2.example/",), False),
     ("private", ("https://phase2.example/",), False),
 ])
 def test_network_profile_orchestration_without_socket_access(monkeypatch, client, profile, expected, dns):

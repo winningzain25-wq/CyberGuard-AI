@@ -1,5 +1,9 @@
 # CyberGuard AI
 
+## Final engineering report
+
+[Read the final engineering report](docs/final-engineering-report.md). The Vercel preview includes the bundled synthetic assessment, mobile layout fixes and updated report downloads.
+
 ## Complete project report
 
 The report covers system architecture, delivered workflows, the trained offline model, test evidence, the public submission, and the original 72-feature checklist.
@@ -135,12 +139,20 @@ checks whether removing its zero-length array bound changes acceptance. The
 diagnostic makes up to seven requests and prints only sanitized provider status,
 recognized reason codes and parameter paths.
 
+## Live website configuration review
+
+Public reviews require an exact origin and path approval for the selected workspace, an expiry and a matching DNS TXT ownership record. See the [local setup and walkthrough](docs/live-configuration-review.md).
+
 ## Private Configuration Review
 
-An administrator can register one or more exact URLs for systems they own or are authorized to assess. Set `PRIVATE_ASSESSMENT_SCOPES` in the server environment before starting Uvicorn. The URL maps to its approved private IP. For example:
+An administrator can register one or more exact URLs for systems they own or are authorized to assess. Set the private IP pin and the expiring project grant before starting Uvicorn. The URL maps to its approved private IP. For example:
 
 ```powershell
 $env:PRIVATE_ASSESSMENT_SCOPES = '{"https://intranet.example/":"10.10.0.20"}'
+$env:CYBERGUARD_LIVE_APPROVALS = ConvertTo-Json -Compress -InputObject @(
+    @{ project = 'Default workspace'; origin = 'https://intranet.example'; paths = @('/');
+       mode = 'private'; expires = (Get-Date).ToUniversalTime().AddDays(1).ToString('o') }
+)
 & .\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8765
 ```
 

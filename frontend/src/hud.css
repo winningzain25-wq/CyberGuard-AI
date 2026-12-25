@@ -321,7 +321,5 @@ body {
   .hud-check-stack, .hud-config, .hud-four-row { grid-column: 1 / -1; }
   .hud-four-row { grid-template-columns: 1fr; }
   .hud-diagnostics > :nth-child(n) { grid-row: auto; grid-column: auto; }
-  .hud-dashboard table { min-width: 730px; }
   .drawer { position: static; }
 }
-

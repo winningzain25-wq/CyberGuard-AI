@@ -140,11 +140,51 @@ function DuplicateTracking({ job, finding, update, fail }: FindingActionProps) {
   </section>
 }
 
+function verificationStatus(value: string) {
+  const positive = ['reviewed', 'connected', 'eligible', 'analyzed', 'ready'].includes(value)
+  const negative = ['failed', 'analysis-failed', 'unavailable', 'transport-failure'].includes(value)
+  return <span className={'badge ' + (positive ? 'complete' : negative ? 'critical' : 'medium')}>
+    {value.replaceAll('-', ' ')}
+  </span>
+}
+
+export function AssessmentVerificationPanel({ job }: { job: Job | null }) {
+  const data = job?.verification
+  if (!job || !data) return null
+  const duration = ((data.completed_at ? Date.parse(data.completed_at) : 0) - Date.parse(data.started_at)) / 1000
+  return <Panel title="Assessment Verification" icon={<ShieldCheck size={17} />}>
+    <dl className="details">
+      <dt>Website URL</dt><dd>{data.approved_origin ? job.target : 'Not applicable'}</dd>
+      <dt>Assessment ID</dt><dd>{data.assessment_id}</dd>
+      <dt>Duration</dt><dd>{duration >= 0 ? duration.toFixed(1) + ' s' : 'Pending'}</dd>
+      <dt>Native HTTP review</dt><dd>{verificationStatus(data.native_status)} {data.requests} requests / {data.response_count} responses</dd>
+      <dt>Response content type</dt><dd>{data.content_type ?? 'Unavailable'}</dd>
+      <dt>ZAP installation</dt><dd>{data.zap_installed_version ?? 'Managed installation not detected'}</dd>
+      <dt>ZAP connection</dt><dd>{verificationStatus(data.zap_connection)}</dd>
+      <dt>Evidence compatibility</dt><dd>{verificationStatus(data.evidence_eligibility)} {data.evidence_representation?.replaceAll('-', ' ')}</dd>
+      <dt>ZAP processing</dt><dd>{verificationStatus(data.zap_status)}
+        {data.zap_status === 'analyzed' && data.zap_findings === 0 && ' Zero supported alerts'}</dd>
+      <dt>Responses processed by ZAP</dt><dd>{data.processed_observations ?? 'Unavailable'}</dd>
+      <dt>ZAP source alerts</dt><dd>{data.engine_alert_count ?? 'Unavailable'}</dd>
+      <dt>Genuine ZAP findings retained</dt><dd>{data.zap_findings}</dd>
+      <dt>Native findings</dt><dd>{data.native_findings}</dd>
+      <dt>Evidence source</dt><dd>{data.provenance.replaceAll('-', ' ')}</dd>
+      {!!data.redirects?.length && <><dt>Redirect metadata</dt><dd>{data.redirects.join(', ')}</dd></>}
+      <dt>Manual interaction</dt><dd>{data.manual_status}</dd>
+      <dt>AI analysis</dt><dd>{data.ai_status}</dd>
+      <dt>PDF</dt><dd>{verificationStatus(data.pdf_status)}</dd>
+      {data.rejection_reason && <><dt>Eligibility limitation</dt><dd>{data.rejection_reason}</dd></>}
+      {data.zap_error && <><dt>ZAP processing limitation</dt><dd>{data.zap_error}</dd></>}
+    </dl>
+  </Panel>
+}
+
 export function Inspector({ job, selected, select, update, fail, review = false, impactEnabled = false, readOnly = false, history = [] }: {
   job: Job | null; selected: string; select: (id: string) => void; update: (job: Job) => void; fail: (error: unknown) => void; review?: boolean; impactEnabled?: boolean; readOnly?: boolean; history?: JobSummary[];
 }) {
   const [search, setSearch] = useState('')
   const [severity, setSeverity] = useState('')
+  const [passiveSort, setPassiveSort] = useState('severity')
   const [confidence, setConfidence] = useState('')
   const [category, setCategory] = useState('')
   const [state, setState] = useState('')
@@ -155,6 +195,11 @@ export function Inspector({ job, selected, select, update, fail, review = false,
   const matches = all.filter(item => (!severity || item.severity === severity) && (!confidence || item.confidence === confidence) &&
     (!category || item.category === category) && (!state || item.status === state) &&
     (item.title + ' ' + item.resource).toLowerCase().includes(search.toLowerCase()))
+  if (job?.profile === 'zap-passive') {
+    const ranks = ['Critical', 'High', 'Medium', 'Low', 'Info']
+    matches.sort((left, right) => passiveSort === 'title' ? left.title.localeCompare(right.title) :
+      ranks.indexOf(left.severity) - ranks.indexOf(right.severity) || left.title.localeCompare(right.title))
+  }
   const item = matches.find(finding => finding.id === selected) ?? matches[0]
   useEffect(() => setReason('Manual review'), [job?.id, item?.id])
   const response = job?.responses.find(entry => entry.url === item?.resource)
@@ -167,6 +212,10 @@ export function Inspector({ job, selected, select, update, fail, review = false,
   ]
   return <div className="split inspector"><Panel title="Findings" right={<span className="mono">{matches.length}</span>}>
     <div className="filters"><input placeholder="Search findings" aria-label="Search findings" value={search} onChange={event => setSearch(event.target.value)} />
+      {job?.profile === 'zap-passive' && <label>Sort passive findings<select value={passiveSort}
+        onChange={event => setPassiveSort(event.target.value)}>
+        <option value="severity">Severity</option><option value="title">Title</option>
+      </select></label>}
       <div className="filter-grid">{filters.map(filter => <label key={filter.label}>{filter.label}<select value={filter.value} onChange={event => filter.set(event.target.value)}>
         <option value="">All</option>{[...new Set(filter.values)].map(value => <option key={value}>{value}</option>)}</select></label>)}</div>
     </div>
@@ -184,6 +233,20 @@ export function Inspector({ job, selected, select, update, fail, review = false,
         </dl>{impactEnabled && completed(job) && <FindingImpact key={job.id + ':' + item.id}
           jobId={job.id} findingId={item.id} />}</>}
         {tab === 'Evidence' && <><pre>{item.evidence}</pre>
+          {item.expected_configuration && <p>Expected configuration: {item.expected_configuration}</p>}
+          {item.response_ref && <p className="mono">Saved response {item.response_ref}</p>}
+          {item.description && item.description !== item.evidence && <p>{item.description}</p>}
+          {item.observations?.map((observation, index) => <div key={index}>
+            <p><strong>{observation.source_tool}</strong> {observation.observed_at || observation.last_synced || ''}</p>
+            <p>{observation.evidence}</p>
+            {observation.source_exchange_sha256 && <p>Current exchange evidence recorded for this assessment.</p>}
+            {observation.source_alert_ids?.length ? <p>Alert IDs {observation.source_alert_ids.join(', ')}.
+              Risk {observation.source_reported_risk}. Confidence {observation.source_confidence}.</p> : null}
+          </div>)}
+          {item.historical_references?.map(reference => <p key={reference.assessment_id}>
+            Historical evidence requires fresh verification. Assessment {reference.assessment_id} / {reference.finding_id}.
+          </p>)}
+          {item.source_confidence && <p>Source-reported confidence: {item.source_confidence}</p>}
           {item.source_locator && <p className="mono">Source location {item.source_locator}</p>}
           {item.evidence_id && <p className="mono">Evidence ID {item.evidence_id}</p>}
         </>}
@@ -474,12 +537,15 @@ export function Risk({ job, inspect }: { job: Job | null; inspect: (finding: Fin
 type TrendPoint = { id: string; created: string; collection_time: string | null; observations: number;
   responses: number; false_positives: number; linked_duplicates: number; open_tasks: number; overdue_tasks: number }
 
+type SavedComparison = { new: Finding[]; persistent: Finding[]; absent: Finding[];
+  out_of_scope: Finding[]; limitation: string; verification?: Record<string, {status: string}> }
+
 export function History({ history, job, select, removed, fail }: {
   history: JobSummary[]; job: Job | null; select: (id: string) => void; removed: (id: string) => void; fail: (error: unknown) => void;
 }) {
   const [search, setSearch] = useState('')
   const [compare, setCompare] = useState('')
-  const [comparison, setComparison] = useState<{ new: Finding[]; absent: Finding[]; out_of_scope: Finding[]; limitation: string } | null>(null)
+  const [comparison, setComparison] = useState<SavedComparison | null>(null)
   const [trend, setTrend] = useState<TrendPoint[]>([])
   const trendId = job?.status === 'Complete' ? job.id : null
   useEffect(() => {
@@ -495,7 +561,7 @@ export function History({ history, job, select, removed, fail }: {
     let active = true
     setComparison(null)
     if (trendId && compare) {
-      void api<{ new: Finding[]; absent: Finding[]; out_of_scope: Finding[]; limitation: string }>(
+      void api<SavedComparison>(
         '/jobs/' + trendId + '/regression/' + compare)
         .then(result => { if (active) setComparison(result) }).catch(error => { if (active) fail(error) })
     }
@@ -517,10 +583,13 @@ export function History({ history, job, select, removed, fail }: {
         .map(entry => <option key={entry.id} value={entry.id}>{datetime(entry.created)}</option>)}</select></label>
       {comparison && <>{([
         ['New observations', comparison.new],
+        ['Persistent observations', comparison.persistent],
         ['Absent from comparable samples', comparison.absent],
         ['Outside the current sample', comparison.out_of_scope],
       ] as const).map(([label, findings]) => <section key={label}><h3>{label}</h3>
-        {findings.length ? <ul>{findings.map(item => <li key={item.id}>{item.title}</li>)}</ul> : <p>None.</p>}
+        {findings.length ? <ul>{findings.map(item => <li key={item.id}>{item.title}
+          {comparison.verification?.[item.id] && <small> / {comparison.verification[item.id].status}</small>}
+        </li>)}</ul> : <p>None.</p>}
       </section>)}<p>{comparison.limitation}</p></>}
     </div> : <Empty>Reopen an assessment to compare it with a matching record.</Empty>}
   </Panel>
@@ -589,4 +658,3 @@ export const profileDescriptions: Record<Profile, string> = {
   private: 'Review one registered private URL or local lab origin. Registered lab origins support custom ports and copied browser URLs with hash routes. The review sends one GET to the root.',
   demo: 'Load a labeled assessment fixture with zero external HTTP requests.',
 }
-

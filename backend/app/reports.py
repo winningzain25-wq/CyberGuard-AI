@@ -2,15 +2,17 @@ import csv
 import html
 import io
 import json
+from datetime import datetime
 from collections import Counter
 
 from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer
 
 
 from .artifact_exports import cyclonedx, sarif
 from .coverage import coverage
+from .verification import snapshot as verification_snapshot
 from .finding_workflow import overdue
 from .finding_guidance import review_context
 
@@ -20,12 +22,41 @@ def lines(job):
     artifact = job.get("artifact")
     profile = job["profile"]
     yield {"demo": "DEMONSTRATION FIXTURE", "private": "PRIVATE CONFIGURATION REVIEW",
-           "capture": "IMPORTED RESPONSE REVIEW"}.get(profile, artifact["engine"]["name"] if artifact else "PUBLIC CONFIGURATION REVIEW")
+           "capture": "IMPORTED RESPONSE REVIEW", "zap-passive": "LOCAL ZAP PASSIVE OBSERVATIONS"}.get(profile, artifact["engine"]["name"] if artifact else "PUBLIC CONFIGURATION REVIEW")
     yield f'Target: {job["target"]}'
     yield f'Created: {job["created"]} | Status: {job["status"]}'
+    if profile == "zap-passive" or job.get("unified"):
+        if job.get("finished"):
+            try:
+                duration = datetime.fromisoformat(job["finished"]) - datetime.fromisoformat(job["created"])
+            except (TypeError, ValueError):
+                duration = None
+            if duration is not None:
+                yield f'Duration: {max(0, duration.total_seconds()):.1f} seconds'
+        yield f'Project: {job["project"]}'
+        sync = job.get("zap_sync", {})
+        yield f'ZAP synchronization: {sync.get("state", "not started")} | Last successful read: {sync.get("synced", "unavailable")}'
+        traffic = sync.get("traffic")
+        yield f'ZAP URL-subtree messages: {traffic if traffic is not None else "unavailable"}'
+        yield f'ZAP observations: {sync.get("unique", 0)} retained. Source alerts require independent verification.'
+    if job.get("unified"):
+        yield "Executive summary"
+        yield f'Configuration source: {job["unified"]["configuration"]}. Recorded observations: {len(job["findings"])}.'
+        yield "Coverage is limited to this assessment's captured evidence. Untested checks remain unverified."
+        if sync.get("connection"):
+            yield f'ZAP connection: {sync["connection"]}' + (f' | Version: {sync["version"]}' if sync.get("version") else "")
+        if sync.get("connection_error"):
+            yield f'ZAP connection limitation: {sync["connection_error"]}'
+        if sync.get("limitation"):
+            yield f'ZAP evidence limitation: {sync["limitation"]}'
+        for area in job["unified"].get("coverage", []):
+            yield f'{area["name"]} | {area["state"]} | {area["detail"]}'
+        if profile == "demo":
+            yield "Synthetic demonstration. No live website or ZAP session was contacted."
     yield f'Methodology: {job["profile"]} profile; {job["requests"]} HTTP requests recorded.'
     scope = {
         "demo": "Local demonstration fixture.",
+        "zap-passive": "Existing passive alerts for the approved URL path. Zero target requests by CyberGuard.",
         "private": "One registered private URL, with no redirects followed.",
         "capture": "Imported response headers and cookie flags across captured paths. Zero target requests.",
     }.get(profile, "Selected public resource and bounded same-host redirects.")
@@ -42,6 +73,22 @@ def lines(job):
         yield f"Scope: {scope}"
     yield "Observations describe sampled configuration. Application exploitability and complete security coverage are outside the methodology."
     counts = Counter(item["severity"] for item in job["findings"])
+    if job.get("verification"):
+        check = verification_snapshot(job)
+        yield "Processing verification summary"
+        yield f'Assessment ID: {check["assessment_id"]}'
+        yield f'Native observations: {check["native_findings"]} | Genuine ZAP observations retained: {check["zap_findings"]}'
+        yield f'Evidence source: {check["provenance"]} | Compatibility: {check["evidence_eligibility"]}'
+        yield f'Native HTTP: {check["native_status"]} | ZAP connection: {check["zap_connection"]} | ZAP analysis: {check["zap_status"]}'
+        if check["processed_observations"] is not None:
+            yield f'Current responses processed by ZAP: {check["processed_observations"]}'
+            if check["engine_alert_count"] is not None:
+                yield f'ZAP source alerts before the supported-rule filter: {check["engine_alert_count"]}'
+        if check["rejection_reason"]:
+            yield f'Evidence eligibility limitation: {check["rejection_reason"]}'
+        if check["zap_error"]:
+            yield f'ZAP processing limitation: {check["zap_error"]}'
+        yield check["manual_status"]
     yield "Severity distribution: " + (", ".join(f"{key}: {value}" for key, value in counts.items()) or "No recorded observations")
     if not artifact:
         yield "ASVS 5.0.0 sample coverage:"
@@ -53,12 +100,35 @@ def lines(job):
                 yield f'Observed: {detail["observed"]} | Evidence: {detail["evidence_ref"] or "unavailable"}'
             yield f'Control remediation: {verification["remediation"]}'
             yield f'Coverage limitation: {item["limitation"]}'
+    for i, response in enumerate(job["responses"]):
+        for key, row in response.get("live_policy_checks", {}).items():
+            yield f'Saved response policy {key} | {row["state"]} | Evidence: /responses/{i}/live_policy_checks/{key}'
+            yield f'Observed: {row["observed"]} | Recommendation: {row["remediation"]}'
     for error in job["errors"]:
         yield f"Assessment limitation: {error}"
     for item in sorted(job["findings"], key=lambda finding: ("Critical", "High", "Medium", "Low", "Info").index(finding["severity"])):
         yield f'{item["severity"]} | {item["title"]} | {item["status"]}'
         yield f'Resource: {item["resource"]}'
         yield f'Evidence: {item["evidence"]}'
+        for observation in item.get("observations", []):
+            recorded = observation.get("observed_at", observation.get("last_synced", "unavailable"))
+            yield f'Source: {observation["source_tool"]} | Recorded or synchronized: {recorded}'
+            yield f'Source evidence: {observation["evidence"]}'
+            if observation.get("source_alert_ids"):
+                ids = ", ".join(observation["source_alert_ids"])
+                yield f'Alert IDs: {ids} | Risk: {observation["source_reported_risk"]} | Confidence: {observation["source_confidence"]}'
+            if observation.get("source_exchange_sha256"):
+                yield f'Current exchange SHA-256: {observation["source_exchange_sha256"]}'
+        for reference in item.get("historical_references", []):
+            yield f'Historical evidence (requires fresh verification): {reference["assessment_id"]} / {reference["finding_id"]} | {reference["recorded_at"]}'
+        if item.get("expected_configuration"):
+            yield f'Expected configuration: {item["expected_configuration"]}'
+        if item.get("response_ref"):
+            yield f'Saved response: {item["response_ref"]}'
+        if item.get("source_reported_risk"):
+            yield f'Source-reported risk: {item["source_reported_risk"]}'
+        if item.get("source_confidence"):
+            yield f'Source-reported confidence: {item["source_confidence"]}'
         if item.get("source_locator"):
             yield f'Source report locator: {item["source_locator"]}'
         if item.get("evidence_id"):
@@ -103,7 +173,8 @@ def executive_lines(job):
     technical = list(lines(job))
     # Share the exact source label, scope, severity and limitations of the technical report.
     yield from (value for value in technical[1:] if value.startswith(
-        ("Target:", "Created:", "Methodology:", "Scope:", "Severity distribution:", "Assessment limitation:")))
+        ("Target:", "Created:", "Methodology:", "Scope:", "Severity distribution:", "Assessment limitation:",
+         "Project:", "ZAP synchronization:", "ZAP URL-subtree messages:", "ZAP observations:")))
     yield f"Source: {technical[1]}"
     if not job.get("artifact"):
         states = Counter(item["verification"]["state"] for item in coverage(job)["controls"])
@@ -133,9 +204,11 @@ def impact_lines(advisory, findings, *, executive):
         item = suggestions.get(finding["id"])
         if item is None:
             continue
-        category = item["category"] or item["status_label"]
+        status = item["status_label"]
+        category = item["category"]
         model = item["model_id"]
-        yield (f'{finding["title"]} [{finding["id"]}] | {category} | {item["status_label"]}'
+        classification = f"{category} | {status}" if category else status
+        yield (f'{finding["title"]} [{finding["id"]}] | {classification}'
                + (f" | {model}" if model else ""))
 
 
@@ -156,9 +229,17 @@ def render(job, format, *, executive=False, impact_advisory=None, include_verifi
         output = io.StringIO()
         writer = csv.writer(output)
         fields = ("title", "severity", "resource", "status", "confidence", "evidence", "remediation")
-        writer.writerow(("profile", "target", "assessment_status", *fields))
+        if job["profile"] == "zap-passive":
+            fields += ("source_tool", "source_locator", "source_reported_risk", "source_confidence", "first_synced")
+        current_zap = job.get("zap_sync", {}).get("state") == "analyzed"
+        writer.writerow(("profile", "target", "assessment_status", *fields,
+                         *(("current_zap_observations",) if current_zap else ())))
         for item in job["findings"] or [{}]:
-            writer.writerow([csv_value(value) for value in (job["profile"], job["target"], job["status"], *(item.get(key, "") for key in fields))])
+            values = [item.get(key, "") for key in fields]
+            if current_zap:
+                sources = [row for row in item.get("observations", []) if row.get("source_exchange_sha256")]
+                values.append(json.dumps(sources) if sources else "")
+            writer.writerow([csv_value(value) for value in (job["profile"], job["target"], job["status"], *values)])
         return output.getvalue().encode("utf-8-sig"), "text/csv"
     content = list(executive_lines(job) if executive else lines(job))
     if impact_advisory is not None:
@@ -169,10 +250,38 @@ def render(job, format, *, executive=False, impact_advisory=None, include_verifi
         return body.encode(), "text/html"
     output = io.BytesIO()
     styles = getSampleStyleSheet()
-    styles["Title"].textColor = colors.HexColor("#0E4F5C")
+    accent = colors.HexColor("#0E4F5C")
+    styles["Title"].textColor = accent
+    styles["Heading2"].textColor = accent
+    styles["Heading2"].keepWithNext = True
+    styles["BodyText"].leading = 14
+    styles["BodyText"].splitLongWords = True
     paragraphs = [Paragraph(html.escape(content[0]), styles["Title"])]
+    if not executive:
+        paragraphs.extend([
+            Spacer(1, 32),
+            Paragraph(html.escape(f'Assessment ID: {job["id"]}'), styles["BodyText"]),
+            Paragraph(html.escape(f'Target: {job["target"]}'), styles["BodyText"]),
+            Paragraph(html.escape(f'Project: {job["project"]}'), styles["BodyText"]),
+            Paragraph(html.escape(f'Created: {job["created"]} | Status: {job["status"]}'), styles["BodyText"]),
+            Paragraph(html.escape(f'Recorded findings: {len(job["findings"])}'), styles["BodyText"]),
+            PageBreak(),
+        ])
+    headings = {"Executive summary", "Processing verification summary", "ASVS 5.0.0 sample coverage:",
+                "AI Predicted Impact | Advisory"}
+    severity_levels = {"Critical", "High", "Medium", "Low", "Info"}
     for row in content[1:]:
-        paragraphs.extend([Spacer(1, 8), Paragraph(html.escape(row), styles["BodyText"])])
-    SimpleDocTemplate(output, title=content[0]).build(paragraphs)
-    return output.getvalue(), "application/pdf"
+        is_heading = row in headings or row.partition(" | ")[0] in severity_levels and " | " in row
+        paragraphs.append(Paragraph(html.escape(row), styles["Heading2" if is_heading else "BodyText"]))
 
+    def footer(canvas, document):
+        canvas.saveState()
+        canvas.setFillColor(accent)
+        canvas.setFont("Helvetica", 9)
+        canvas.drawString(document.leftMargin, 34, "CyberGuard AI")
+        canvas.drawRightString(document.pagesize[0] - document.rightMargin, 34, f"Page {document.page}")
+        canvas.restoreState()
+
+    SimpleDocTemplate(output, title=content[0], author="CyberGuard AI").build(
+        paragraphs, onFirstPage=footer, onLaterPages=footer)
+    return output.getvalue(), "application/pdf"

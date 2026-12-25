@@ -1,5 +1,7 @@
 """Advisory correlations computed from saved evidence and current operator state."""
 
+from .finding_workflow import overdue
+
 
 def review_context(job, finding):
     tool = finding.get("source_tool")
@@ -11,12 +13,19 @@ def review_context(job, finding):
     ]
     source = f"Imported {tool} evidence" if tool else "Saved configuration evidence" if evidence else "Finding record only"
     duplicate = finding.get("duplicate_review", {}).get("primary_id")
-    if duplicate:
-        priority = "Review with primary finding"
-        reason = "An operator linked this record to a primary finding."
-    elif finding["status"] == "False positive":
+    task = finding.get("remediation_task")
+    if finding["status"] == "False positive":
         priority = "Operator decision recorded"
         reason = "This observation is marked false positive by an operator."
+    elif duplicate:
+        priority = "Review with primary finding"
+        reason = "An operator linked this record to a primary finding."
+    elif task and task["state"] == "Verified":
+        priority = "Verified in retest"
+        reason = "A comparable saved sample provided affirmative evidence for the remediation."
+    elif task and overdue(task):
+        priority = "Overdue remediation"
+        reason = "The assigned due date has passed and remediation is awaiting verification."
     elif tool or not evidence:
         priority = "Validate source evidence"
         reason = "Confirm the reported observation against the applicable asset and scope."

@@ -10,6 +10,7 @@ from .evidence_review import utc
 from .jobs import now
 
 CONTROLS = {
+    "Referrer policy permits broader metadata sharing": ("referrer-policy", "referrer-policy"),
     "Cookie issued without Secure": ("cookie-secure", "secure"),
     "Cookie issued without HttpOnly": ("cookie-httponly", "httponly"),
     "Cookie issued without explicit SameSite": ("cookie-samesite", "samesite"),
@@ -93,6 +94,9 @@ def signal(response, rule, header):
     status = response.get("status")
     if not isinstance(headers, dict) or type(status) is not int or not 200 <= status < 300:
         return None
+    if rule == "referrer-policy":
+        state = response.get("live_policy_checks", {}).get(header, {}).get("state")
+        return state == "pass" if state in {"pass", "fail"} else None
     if rule.startswith("cookie-"):
         return cookie_signal(response, header)
     if rule == "hsts" and not response["url"].startswith("https://"):
@@ -109,7 +113,9 @@ def signal(response, rule, header):
 
 
 def evidence_clock(job, response):
-    value = response.get("collected_at") if job["profile"] == "capture" else job.get("created")
+    value = response.get("collected_at")
+    if value is None and job["profile"] != "capture":
+        value = job.get("created")
     return utc(value)
 
 
@@ -147,7 +153,7 @@ def retest(finding, baseline, current):
     observed = signal(response, rule, header)
     if observed is None:
         return Result.INSUFFICIENT, {"reason": "The later response does not establish that this check applies."}
-    evidence_field = "cookie_policy" if cookie else "headers"
+    evidence_field = "cookie_policy" if cookie else "live_policy_checks" if rule == "referrer-policy" else "headers"
     receipt = {
         "baseline_pointer": f"/responses/{before[0][0]}/{evidence_field}/{header}",
         "retest_pointer": f"/responses/{index}/{evidence_field}/{header}",

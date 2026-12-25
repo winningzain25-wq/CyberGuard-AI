@@ -252,6 +252,12 @@ def test_excluded_path_skips_network(client, monkeypatch):
         pytest.fail("An excluded path reached DNS resolution")
 
     monkeypatch.setattr("backend.app.jobs.resolve", unexpected_resolution)
+    monkeypatch.setenv("CYBERGUARD_LIVE_APPROVALS", json.dumps([{"project": "Default workspace",
+        "origin": "https://example.org", "paths": ["/private/account"],
+        "expires": "2099-01-01T00:00:00+00:00", "token": "a" * 32}]))
+    async def owned(*_):
+        return True
+    monkeypatch.setattr("backend.app.live_approval.confirm_ownership", owned)
     started = client.post("/api/jobs", json={
         "profile": "quick", "target": "https://example.org/private/account", "exclusions": ["/private"],
     })
@@ -272,6 +278,9 @@ def test_private_registration_excludes_special_and_public_ips(address):
 def test_private_review_requires_exact_registration_and_never_follows_redirect(client, monkeypatch):
     url = "https://intranet.example/approved"
     monkeypatch.setenv("PRIVATE_ASSESSMENT_SCOPES", json.dumps({url: "10.20.30.40"}))
+    monkeypatch.setenv("CYBERGUARD_LIVE_APPROVALS", json.dumps([{"project": "Default workspace",
+        "origin": "https://intranet.example", "paths": ["/approved"], "mode": "private",
+        "expires": "2099-01-01T00:00:00+00:00"}]))
     requests = []
 
     async def receive_fixture(target, address, sent):

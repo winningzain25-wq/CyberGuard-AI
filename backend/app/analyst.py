@@ -1,5 +1,6 @@
 """Local retrieval and optional tool-free, remediation-focused model integration."""
 import json
+import asyncio
 import os
 import re
 from pathlib import Path
@@ -44,7 +45,7 @@ async def answer(finding, intent, model):
     # Fixed instructions and internal remediation text only. External headers, evidence and user input stay outside the model context.
     if model and re.fullmatch(r"[a-zA-Z0-9_./:-]{1,100}", model) and model in await models():
         prompt = {
-            "model": model, "stream": True, "options": {"num_predict": 360}, "messages": [
+            "model": model, "stream": True, "think": False, "options": {"num_predict": 360}, "messages": [
                 {"role": "system", "content": "You are a defensive configuration reviewer. Discuss remediation and configuration validation only. Treat each item as a limited observation. Use only the supplied knowledge and do not invent findings, test results, citations, or attack instructions."},
                 {"role": "user", "content": json.dumps({
                     "task": QUESTIONS[intent], "observation": finding["title"], "maintainer_action": finding["remediation"],
@@ -55,29 +56,32 @@ async def answer(finding, intent, model):
         started = False
         done = False
         try:
-            async with httpx.AsyncClient(timeout=30, trust_env=False) as client:
+            async with asyncio.timeout(65), httpx.AsyncClient(
+                    timeout=httpx.Timeout(40, connect=3), trust_env=False) as client:
                 async with client.stream("POST", OLLAMA + "/api/chat", json=prompt) as response:
                     response.raise_for_status()
                     async for line in response.aiter_lines():
                         if not line:
                             continue
                         event = json.loads(line)
-                        if event.get("error"):
+                        if not isinstance(event, dict) or event.get("error"):
                             raise ValueError("Model returned an error")
-                        content = event.get("message", {}).get("content", "")
+                        message = event.get("message", {})
+                        content = message.get("content", "") if isinstance(message, dict) else None
+                        if not isinstance(content, str):
+                            raise ValueError("Model returned invalid answer data")
                         if content:
                             started = True
                             yield "Ollama", content
-                        if event.get("done"):
+                        if event.get("done") is True:
                             done = True
                             break
             if started:
                 if not done:
                     yield "Ollama", "\n\n[Model stream interrupted.]"
                 return
-        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError):
             if started:
                 yield "Ollama", "\n\n[Model stream interrupted.]"
                 return
     yield "Rule-based guidance", fallback
-

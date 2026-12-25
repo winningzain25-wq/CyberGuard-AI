@@ -155,6 +155,12 @@ def report_predictions(job):
     if job["status"] != "Complete":
         return {"status": "insufficient_evidence", "status_label": "Saved assessment is not complete",
                 "findings": {}, "limitation": ADVISORY}
+    return assessment_predictions(job)
+
+
+def assessment_predictions(job):
+    if not enabled():
+        return {**prediction("disabled"), "findings": {}}
     model = available_model()
     if model is None:
         return {**prediction("model_unavailable"), "findings": {}}

@@ -142,7 +142,7 @@ export function ControlCoverage({ job }: { job: Job | null }) {
       {result && <>
         <p><a href={result.reference} target="_blank" rel="noreferrer">{result.standard}</a> · {result.controls.length} mapped controls</p>
         <p>Coverage describes the selected evidence sample. Untested controls remain untested.</p>
-        <div className="scroll-x" tabIndex={0} role="region" aria-label="ASVS verification table"><table><thead><tr><th scope="col">Control</th><th scope="col">Sample status</th><th scope="col">Evidence and limitations</th></tr></thead>
+        <div className="scroll-x asvs-table" tabIndex={0} role="region" aria-label="ASVS verification table"><table><thead><tr><th scope="col">Control</th><th scope="col">Sample status</th><th scope="col">Evidence and limitations</th></tr></thead>
           <tbody>{result.controls.map(control => <tr key={control.id}><td>{control.id}<br />{control.title}</td>
             <td><Badge value={control.verification?.state ?? control.status} /></td><td>{control.limitation}
               {control.verification && <details><summary>Expected and observed evidence</summary>

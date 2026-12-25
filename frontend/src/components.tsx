@@ -19,10 +19,18 @@ export function CopyButton({ value }: { value: string }) {
 }
 export function FindingsTable({ findings, select }: { findings: Finding[]; select: (finding: Finding) => void }) {
   if (!findings.length) return <Empty>No findings are recorded for this assessment.</Empty>
-  return <div className="scroll-x"><table><thead><tr>{['Finding', 'Severity', 'CVSS', 'Resource', 'Confidence', 'Status', 'Recommended action'].map(label => <th key={label}>{label}</th>)}</tr></thead>
-    <tbody>{findings.map(item => <tr key={item.id + item.resource}><td><button className="link-button" onClick={() => select(item)}>{item.title}</button></td>
-      <td><Badge value={item.severity} /></td><td>{item.cvss ?? '—'}</td><td className="mono">{item.resource}</td><td>{item.confidence}</td>
-      <td>{item.status}</td><td>{item.remediation}</td></tr>)}</tbody></table></div>
+  const labels = ['Finding', 'Severity', 'CVSS', 'Resource', 'Confidence', 'Status', 'Recommended action']
+  return <table className="findings-table" role="table" aria-label="Recorded findings">
+    <thead role="rowgroup"><tr role="row">{labels.map(label => <th key={label} role="columnheader" scope="col">{label}</th>)}</tr></thead>
+    <tbody role="rowgroup">{findings.map(item => {
+      const values = [<button className="link-button" onClick={() => select(item)}>{item.title}</button>,
+        <Badge value={item.severity} />, item.cvss ?? '—', item.resource, item.confidence, item.status, item.remediation]
+      return <tr key={item.id + item.resource} role="row">{values.map((value, index) =>
+        <td key={labels[index]} role="cell" className={index === 3 ? 'mono' : undefined}>
+          <span className="findings-table-label" aria-hidden="true">{labels[index]}</span>{value}
+        </td>)}</tr>
+    })}</tbody>
+  </table>
 }
 export function Console({ logs, drawer = false }: { logs: EventLog[]; drawer?: boolean }) {
   const [open, setOpen] = useState(!drawer)
@@ -50,4 +58,3 @@ export function Console({ logs, drawer = false }: { logs: EventLog[]; drawer?: b
     </div>}
   </section>
 }
-

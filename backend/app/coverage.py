@@ -97,7 +97,13 @@ def compare(baseline, current):
     for key in sorted(earlier.keys() - later.keys()):
         item = earlier[key]
         method = item["method"].split(" · ", 1)[0] if " · " in item["method"] else "GET"
-        destination = out_of_scope if item["resource"] in earlier_urls and (item["resource"], method) not in observed else absent
+        sampled = (item["resource"], method) in observed
+        passive_untested = item.get("source_kind") == "current-passive-exchange" and (
+            current.get("zap_sync", {}).get("state") != "analyzed"
+        )
+        destination = out_of_scope if current["profile"] == "zap-passive" or passive_untested or (
+            item["resource"] in earlier_urls and not sampled
+        ) else absent
         destination.append(item)
     return {
         "baseline": baseline["id"], "current": current["id"],

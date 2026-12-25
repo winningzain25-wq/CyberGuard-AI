@@ -6,14 +6,14 @@ import {
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Badge, Console, Panel } from './components'
 import { Dashboard } from './Dashboard'
-import { Analyst, Disclosure, History, Inspector, Knowledge, Reports, Risk, Scope, Technology, profileDescriptions } from './pages'
+import { Analyst, AssessmentVerificationPanel, Disclosure, History, Inspector, Knowledge, Reports, Risk, Scope, Technology, profileDescriptions } from './pages'
 import { Workbench } from './Workbench'
 import { GuidedReview } from './GuidedReview'
 import { ControlCoverage, EngineManager, OfflineReview, RegressionReview, type ArtifactMode } from './OfflineReview'
 import { CaptureReview } from './CaptureReview'
 import { SavedEvidenceReview, evidenceEnvironments, type EvidenceEnvironment } from './SavedEvidenceReview'
 import { submissionMode } from './submission'
-import { api, terminalTime, type Finding, type Job, type JobSummary, type Page, type Profile, type ServiceStatus } from './model'
+import { api, download, terminalTime, type Finding, type Job, type JobSummary, type Page, type Profile, type ServiceStatus } from './model'
 
 const offlineWorkspaces = [
   ['Engine Manager', SettingsIcon], ['Source Code Security', ScanLine], ['Dependency Intelligence', Radar],
@@ -72,6 +72,32 @@ export function App() {
   const [history, setHistory] = useState<JobSummary[]>([])
   const [selected, setSelected] = useState('')
   const [server, setServer] = useState<ServiceStatus | null>(null)
+  const [zap, setZap] = useState<{state: string; version?: string; limitation?: string} | null>(null)
+  const [zapInstallation, setZapInstallation] = useState<{
+    installed: boolean; installed_version?: string; java_version?: string; enabled: boolean; running: boolean;
+    can_manage: boolean; external: boolean; configuration_error?: string; evidence_compatibility: string;
+    last_sync?: string; observations?: number
+  } | null>(null)
+  const [installationBusy, setInstallationBusy] = useState(false)
+  const [approvedUrls, setApprovedUrls] = useState<{url: string; mode: 'public' | 'private'}[]>([])
+  const refreshZap = useCallback(() => {
+    if (!submissionMode) void api<NonNullable<typeof zap>>('/local-zap/status').then(setZap)
+      .catch(() => setZap({state: 'unavailable', limitation: 'CyberGuard could not check the configured local service.'}))
+  }, [])
+  useEffect(() => {
+    refreshZap()
+    if (submissionMode) return
+    const timer = window.setInterval(refreshZap, 15000)
+    return () => window.clearInterval(timer)
+  }, [refreshZap])
+  useEffect(() => {
+    if (submissionMode) return
+    let current = true
+    setApprovedUrls([])
+    void api<{url: string; mode: 'public' | 'private'}[]>('/local-zap/scopes?project=' + encodeURIComponent(project))
+      .then(rows => { if (current) setApprovedUrls(rows) }).catch(() => {})
+    return () => { current = false }
+  }, [project])
   const [analystPreference, setAnalystPreference] = useState<string | null>(() => {
     try { return sessionStorage.getItem('cyberguard.analyst.provider') } catch { return null }
   })
@@ -81,6 +107,23 @@ export function App() {
   }
   const [error, setError] = useState('')
   const [startError, setStartError] = useState('')
+  const approvalKey = JSON.stringify([target, project, profile])
+  const [approval, setApproval] = useState<{ key: string; message: string } | null>(null)
+  const [checkingApproval, setCheckingApproval] = useState(false)
+
+  async function checkApproval() {
+    setCheckingApproval(true)
+    try {
+      const result = await api<{status: string; expires: string | null}>('/website-approval', 'POST',
+        { target, project, profile })
+      setApproval({ key: approvalKey, message: result.status +
+        (result.expires ? ' until ' + new Date(result.expires).toLocaleString() : '') })
+    } catch (error) {
+      setApproval({ key: approvalKey, message: error instanceof Error ? error.message : 'Approval check failed.' })
+    } finally {
+      setCheckingApproval(false)
+    }
+  }
   const [busy, setBusy] = useState(false)
   const [reduced, setReduced] = useState(localStorage.getItem('cyberguard-motion') === 'reduced')
   const fail = useCallback((error: unknown) => setError(error instanceof Error ? error.message : 'Request failed.'), [])
@@ -142,13 +185,61 @@ export function App() {
     setError(''); setStartError(''); setBusy(true)
     try {
       const result = await api<Job>('/jobs', 'POST', {
-        profile: chosen, target, project, exclusions: exclusions.split('\n').map(value => value.trim()).filter(Boolean),
+        profile: chosen, target, project, unified: !submissionMode, exclusions: exclusions.split('\n').map(value => value.trim()).filter(Boolean),
       })
       setJob(result); setSelected(''); setProfile(chosen); setEnvironment('')
       if (page !== 'Dashboard') window.location.hash = 'dashboard'
     } catch (error) { setStartError(error instanceof Error ? error.message : 'The assessment could not start.') }
     finally { setBusy(false) }
   }
+  async function checkZapInstallation() {
+    setInstallationBusy(true)
+    try {
+      setZapInstallation(await api<NonNullable<typeof zapInstallation>>(
+        '/local-zap/installation?project=' + encodeURIComponent(project)))
+    } catch (error) { fail(error) }
+    finally { setInstallationBusy(false) }
+  }
+
+  async function toggleZapInstallation(enabled: boolean) {
+    setInstallationBusy(true)
+    try {
+      await api('/local-zap/installation', 'POST', { enabled })
+      await checkZapInstallation()
+      refreshZap()
+    } catch (error) { fail(error) }
+    finally { setInstallationBusy(false) }
+  }
+
+  useEffect(() => {
+    if (page === 'Engine Manager' && !submissionMode) void checkZapInstallation()
+  }, [page, project])
+
+  async function startPassive() {
+    setError(''); setStartError(''); setBusy(true)
+    try {
+      const approved = approvedUrls.find(entry => entry.url === target.trim())
+      const result = await api<Job>('/local-zap/assessments', 'POST', {
+        target: target.trim(), project, mode: approved?.mode ?? (profile === 'private' ? 'private' : 'public'),
+      })
+      setJob(result); setSelected(''); setEnvironment('')
+      if (page !== 'Dashboard') window.location.hash = 'dashboard'
+    } catch (error) { setStartError(error instanceof Error ? error.message : 'Passive synchronization could not start.') }
+    finally { setBusy(false) }
+  }
+
+  async function downloadPreparedPdf(jobId: string) {
+    try {
+      const response = await fetch('/api/jobs/' + jobId + '/prepared-pdf')
+      if (!response.ok) throw new Error('The prepared PDF could not be downloaded.')
+      download('cyberguard-' + jobId + '.pdf', await response.blob(), 'application/pdf')
+    } catch (error) { fail(error) }
+  }
+
+  function refreshFindings() {
+    if (job) void api<Job>('/jobs/' + job.id).then(update).catch(fail)
+  }
+
   async function control(action: 'pause' | 'resume' | 'stop') {
     if (!job) return
     setError(''); setBusy(true)
@@ -207,7 +298,7 @@ export function App() {
             <a className="profile-card" key={label} href={'#' + slug(label)}><Icon size={22} /><strong>{label}</strong></a>)}</div>
         </Panel>
       </>
-      case 'Vulnerabilities': return <Inspector {...selectProps} readOnly={submissionMode} impactEnabled={server?.impact_ml} />
+      case 'Vulnerabilities': return <><AssessmentVerificationPanel job={job} /><Inspector {...selectProps} readOnly={submissionMode} impactEnabled={server?.impact_ml || !!job?.impact_snapshot} /></>
       case 'Site Map & Scope': return <Scope job={job} exclusions={exclusions} setExclusions={setExclusions} inspect={inspect} />
       case 'HTTP Workbench': return <><CaptureReview project={project} onImported={result => {
         setJob(result); setSelected(''); setStartError(''); setError('')
@@ -226,7 +317,36 @@ export function App() {
           <SavedEvidenceReview key={job.id + environment} job={job} environment={environment} />}
       </>
       case 'Responsible Disclosure': return <Disclosure key={jobId} job={job} fail={fail} />
-      case 'Engine Manager': return <EngineManager />
+      case 'Engine Manager': return <><EngineManager />{!submissionMode && <Panel title="OWASP ZAP">
+        <div className="panelbody">
+          <p role="status">{zap?.state ?? 'Checking local ZAP'} {zap?.version ? 'Version ' + zap.version : ''}</p>
+          {zap?.limitation && <p>{zap.limitation}</p>}
+          <p>Current project {project}</p>
+          <p>Reads passive observations from traffic already retained in the configured local service.</p>
+          {zapInstallation && <>
+            <dl className="details">
+              <dt>Installation</dt><dd>{zapInstallation.installed ? 'Project-local ' + zapInstallation.installed_version : 'Managed package not installed'}</dd>
+              <dt>Java runtime</dt><dd>{zapInstallation.java_version ?? 'Managed runtime unavailable'}</dd>
+              <dt>Passive integration</dt><dd>{zapInstallation.external ? 'Externally configured' : zapInstallation.enabled ? 'Enabled' : 'Disabled'}</dd>
+              <dt>Last successful synchronization</dt><dd>{zapInstallation.last_sync ? new Date(zapInstallation.last_sync).toLocaleString() : 'No saved synchronization'}</dd>
+              <dt>Saved passive observations</dt><dd>{zapInstallation.observations ?? 0}</dd>
+            </dl>
+            <p>{zapInstallation.evidence_compatibility}</p>
+            {zapInstallation.configuration_error && <p role="alert">{zapInstallation.configuration_error}</p>}
+          </>}
+          <div className="toolbar">
+            <button className="button" type="button" disabled={installationBusy} onClick={() => void checkZapInstallation()}>Check Installation</button>
+            <button className="button" type="button" onClick={refreshZap}>Test Connection</button>
+            <button className="button" type="button" disabled={installationBusy}
+              onClick={() => { refreshZap(); void checkZapInstallation() }}>Refresh Status</button>
+            {zapInstallation?.can_manage && !zapInstallation.external && <button className="button" type="button"
+              disabled={installationBusy || active || anotherJob || (!zapInstallation.installed && !zapInstallation.enabled)}
+              onClick={() => void toggleZapInstallation(!zapInstallation.enabled)}>
+              {zapInstallation.enabled ? 'Disable Passive Integration' : 'Enable Passive Integration'}
+            </button>}
+          </div>
+        </div>
+      </Panel>}</>
       case 'Source Code Security': return openArtifact('source')
       case 'Dependency Intelligence': return openArtifact('dependency')
       case 'API Security': return openArtifact('api')
@@ -267,11 +387,41 @@ export function App() {
               </details>
             </nav>
             <div className="target-controls">
-              <label className="target"><Globe2 size={15} />Target<input aria-label="Website URL" type="text" inputMode="url" placeholder={profile === 'private' ? 'Exact registered URL or lab origin' : 'https://example.org'} maxLength={2048} value={target} onChange={event => setTarget(event.target.value)} disabled={submissionMode} required={!submissionMode && profile !== 'demo'} /></label>
-              <button className="button run-audit" disabled={active || anotherJob || busy || !!environment}><Play size={13} />Run Audit</button>
+              <label className="target"><Globe2 size={15} />Target<input list={submissionMode ? undefined : "approved-website-urls"} aria-label="Website URL" type="text" inputMode="url" placeholder={profile === 'private' ? 'Exact registered URL or lab origin' : 'https://example.org'} maxLength={2048} value={target} onChange={event => setTarget(event.target.value)} disabled={submissionMode} required={!submissionMode && profile !== 'demo'} /></label>
+              <button className="button run-audit" title="Start assessment" disabled={active || anotherJob || busy || !!environment}><Play size={13} />{submissionMode ? 'Run Audit' : 'Start Assessment'}</button>
               <Clock job={job} mode="utc" />
             </div>
           </div>
+          {!submissionMode && profile !== 'demo' && !environment && target.trim() && <div className="toolbar">
+            <button type="button" className="button compact" onClick={() => void checkApproval()}
+              disabled={checkingApproval || busy || active}>Check website approval</button>
+            <span role="status">{checkingApproval ? 'Checking approval' : approval?.key === approvalKey ?
+              approval.message : 'Approval checked when the assessment starts'}</span>
+          </div>}
+          {!submissionMode && <datalist id="approved-website-urls">
+            {approvedUrls.map(entry => <option key={entry.mode + entry.url} value={entry.url} />)}
+          </datalist>}
+          {!submissionMode && zap && zap.state !== 'disabled' && <div className="toolbar">
+            <button type="button" className="button compact" onClick={() => void startPassive()}
+              disabled={!target.trim() || active || anotherJob || busy}>Start Passive Assessment</button>
+            <span>Local ZAP {zap.state}{zap.version ? ' / ' + zap.version : ''}</span>
+          </div>}
+          {!submissionMode && job?.unified && <div className="toolbar">
+            {active && <button type="button" className="button compact" disabled={busy}
+              onClick={() => void control('stop')}>Cancel Assessment</button>}
+            <a className="button compact" href="#vulnerabilities">View Results</a>
+            {job.unified.pdf === 'ready' && <button className="button compact" type="button"
+              onClick={() => void downloadPreparedPdf(job.id)}>Download PDF</button>}
+            {job.unified.pdf === 'unavailable' && <span role="status">Automatic PDF unavailable</span>}
+          </div>}
+          {!submissionMode && job?.profile === 'zap-passive' && <div className="toolbar">
+            {active && <button type="button" className="button compact" disabled={busy}
+              onClick={() => void control('stop')}>Stop Synchronization</button>}
+            <button type="button" className="button compact" onClick={refreshFindings}>Refresh Findings</button>
+            <a className="button compact" href="#vulnerabilities">View Evidence</a>
+            {job.status === 'Complete' && <a className="button compact"
+              href={'/api/jobs/' + job.id + '/reports/pdf?include_impact=true'}>Download Report</a>}
+          </div>}
           <div className="command-settings">
             <label className="project">Project<input list="project-list" maxLength={80} value={project} onChange={event => setProject(event.target.value)} /><datalist id="project-list">{[...new Set(history.map(item => item.project))].map(name => <option key={name} value={name} />)}</datalist></label>
             <label className="profile">Assessment profile<select value={submissionMode ? 'demo' : environment ? 'environment:' + environment : profile} onChange={event => selectProfile(event.target.value)}>
@@ -315,4 +465,3 @@ export function App() {
     </div>
   </div>
 }
-

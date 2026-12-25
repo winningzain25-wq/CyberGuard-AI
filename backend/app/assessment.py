@@ -138,7 +138,9 @@ def public_address(raw):
     address = ipaddress.ip_address(raw)
     if address.version == 6 and address.ipv4_mapped:
         return public_address(str(address.ipv4_mapped))
-    if address.version == 6 and address.is_site_local:
+    if address.version == 6 and (address.is_site_local or address.sixtofour or address.teredo or
+                                 address in ipaddress.ip_network("64:ff9b::/96") or
+                                 address in ipaddress.ip_network("64:ff9b:1::/48")):
         return False
     return address.is_global and not address.is_multicast and not address.is_reserved
 
@@ -161,7 +163,7 @@ async def resolve(host, port):
     return next((record for record in addresses if record[0] == socket.AF_INET), addresses[0])
 
 
-async def receive(url, address, request_sent):
+async def receive(url, address, request_sent, *, captured=None):
     parsed = urlsplit(url)
     family, kind, proto, _, sockaddr = address
     sock = socket.socket(family, kind, proto)
@@ -176,14 +178,16 @@ async def receive(url, address, request_sent):
             reader, writer = await asyncio.open_connection(sock=sock, **options)
             certificate = writer.get_extra_info("peercert") if secure else None
             protocol = h11.Connection(h11.CLIENT, max_incomplete_event_size=32 * 1024)
-            writer.write(protocol.send(h11.Request(method="GET", target=parsed.path, headers=[
+            request = h11.Request(method="GET", target=parsed.path, headers=[
                 ("Host", parsed.netloc), ("User-Agent", "CyberGuardAI/1.0 (configuration audit)"),
                 ("Accept-Encoding", "identity"), ("Connection", "close"),
-            ])) + protocol.send(h11.EndOfMessage()))
-            request_sent()
+            ])
+            writer.write(protocol.send(request) + protocol.send(h11.EndOfMessage()))
             await writer.drain()
+            request_sent()
             body = bytearray()
             response = None
+            complete = False
             while True:
                 event = protocol.next_event()
                 if event is h11.NEED_DATA:
@@ -194,12 +198,17 @@ async def receive(url, address, request_sent):
                     body.extend(event.data[:BODY_LIMIT - len(body)])
                     if len(body) >= BODY_LIMIT:
                         break
-                elif isinstance(event, (h11.EndOfMessage, h11.ConnectionClosed)) or event is h11.PAUSED:
+                elif isinstance(event, h11.EndOfMessage):
+                    complete = not event.headers
+                    break
+                elif isinstance(event, h11.ConnectionClosed) or event is h11.PAUSED:
                     break
             if response is None:
                 raise OSError("No HTTP response")
             headers = [(name.decode("ascii"), value.decode("latin-1")) for name, value in response.headers]
             duration = round((datetime.now(timezone.utc) - started).total_seconds() * 1000)
+            if captured and complete:
+                captured(url, started, request, response, bytes(body), duration)
             return response.status_code, headers, bytes(body), certificate, duration
     except h11.RemoteProtocolError as error:
         raise OSError("Invalid HTTP response") from error
@@ -329,4 +338,3 @@ def redirect(source, location, hostname):
     if source.startswith("https://") and not target.startswith("https://"):
         raise ValueError("HTTPS downgrade redirect was blocked.")
     return target
-
