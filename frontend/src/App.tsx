@@ -43,6 +43,8 @@ const profiles: Record<Profile, string> = {
   quick: 'Quick Public Assessment', comprehensive: 'Comprehensive Configuration Audit',
   private: 'Private Configuration Review', demo: 'Offline Demonstration',
 }
+const localDashboard = 'http://127.0.0.1:8770/'
+const draftRoute = '#assessment-draft?'
 const tabs: { page: Page; label: string }[] = [
   { page: 'Dashboard', label: 'Dashboard' }, { page: 'Vulnerabilities', label: 'Findings' },
   { page: 'AI Security Analyst', label: 'AI Analyst' }, { page: 'Reports', label: 'Reports' },
@@ -64,7 +66,7 @@ function Clock({ job, mode }: { job: Job | null; mode: 'utc' | 'elapsed' }) {
 export function App() {
   const [page, setPage] = useState<Page>(locationPage)
   const [target, setTarget] = useState('')
-  const [profile, setProfile] = useState<Profile>('quick')
+  const [profile, setProfile] = useState<Profile>(submissionMode ? 'demo' : 'quick')
   const [environment, setEnvironment] = useState<EvidenceEnvironment | ''>('')
   const [project, setProject] = useState(localStorage.getItem('cyberguard-project') || 'Default workspace')
   const [exclusions, setExclusions] = useState('')
@@ -136,7 +138,25 @@ export function App() {
   const jobState = job?.status
 
   useEffect(() => {
-    const route = () => { setPage(locationPage()); window.scrollTo(0, 0) }
+    const route = () => {
+      const hash = window.location.hash
+      if (!submissionMode && hash.startsWith(draftRoute)) {
+        const draft = new URLSearchParams(hash.slice(draftRoute.length))
+        const chosen = Object.keys(profiles).find(key => key === draft.get('profile')) as Profile | undefined
+        setTarget((draft.get('target') ?? '').slice(0, 2048))
+        const name = draft.get('project')?.trim().slice(0, 80)
+        if (name) setProject(name)
+        setProfile(chosen ?? 'quick')
+        const savedEnvironment = evidenceEnvironments.find(value => value === draft.get('environment'))
+        setEnvironment(savedEnvironment ?? '')
+        setApproval(null)
+        setStartError('')
+        window.history.replaceState(null, '', savedEnvironment ? '#assessment-history' : '#dashboard')
+      }
+      setPage(locationPage())
+      window.scrollTo(0, 0)
+    }
+    if (!submissionMode && window.location.hash.startsWith(draftRoute)) route()
     window.addEventListener('hashchange', route)
     return () => window.removeEventListener('hashchange', route)
   }, [])
@@ -181,11 +201,11 @@ export function App() {
   }, [jobId, update])
 
   async function start(chosen = profile) {
-    if (submissionMode) chosen = 'demo'
     setError(''); setStartError(''); setBusy(true)
     try {
       const result = await api<Job>('/jobs', 'POST', {
-        profile: chosen, target, project, unified: !submissionMode, exclusions: exclusions.split('\n').map(value => value.trim()).filter(Boolean),
+        profile: chosen, target: submissionMode ? '' : target, project: submissionMode ? '' : project,
+        unified: !submissionMode, exclusions: exclusions.split('\n').map(value => value.trim()).filter(Boolean),
       })
       setJob(result); setSelected(''); setProfile(chosen); setEnvironment('')
       if (page !== 'Dashboard') window.location.hash = 'dashboard'
@@ -256,8 +276,32 @@ export function App() {
     setSelected(item.id)
     window.location.hash = 'vulnerabilities'
   }
-  function submit(event: FormEvent) { event.preventDefault(); if (!environment) void start() }
-  function reset() { setTarget(''); setProfile('quick'); setEnvironment(''); setJob(null); setSelected(''); setError(''); setStartError('') }
+  const handoff = submissionMode && (profile !== 'demo' || !!environment)
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!handoff) {
+      if (!environment) void start()
+      return
+    }
+    const draft = new URLSearchParams({ project: project.trim(), profile })
+    if (environment) draft.set('environment', environment)
+    else {
+      try {
+        const input = target.trim()
+        const url = new URL(input.includes('://') ? input : 'https://' + input)
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search) {
+          throw new Error('Invalid assessment URL')
+        }
+        url.hash = ''
+        draft.set('target', url.href)
+      } catch {
+        setStartError('Enter an HTTP or HTTPS website URL without credentials or query parameters.')
+        return
+      }
+    }
+    window.location.assign(localDashboard + draftRoute + draft.toString())
+  }
+  function reset() { setTarget(''); setProfile(submissionMode ? 'demo' : 'quick'); setEnvironment(''); setJob(null); setSelected(''); setError(''); setStartError('') }
   function selectProfile(value: string) {
     if (!value.startsWith('environment:')) {
       setEnvironment('')
@@ -387,11 +431,21 @@ export function App() {
               </details>
             </nav>
             <div className="target-controls">
-              <label className="target"><Globe2 size={15} />Target<input list={submissionMode ? undefined : "approved-website-urls"} aria-label="Website URL" type="text" inputMode="url" placeholder={profile === 'private' ? 'Exact registered URL or lab origin' : 'https://example.org'} maxLength={2048} value={target} onChange={event => setTarget(event.target.value)} disabled={submissionMode} required={!submissionMode && profile !== 'demo'} /></label>
-              <button className="button run-audit" title="Start assessment" disabled={active || anotherJob || busy || !!environment}><Play size={13} />{submissionMode ? 'Run Audit' : 'Start Assessment'}</button>
+              <label className="target"><Globe2 size={15} />Target<input list={submissionMode ? undefined : "approved-website-urls"} aria-label="Website URL" type="text" inputMode="url" placeholder={profile === 'private' ? 'Exact registered URL or lab origin' : 'https://example.org'} maxLength={2048} value={target} onChange={event => {
+                setTarget(event.target.value)
+                if (submissionMode && event.target.value.trim()) {
+                  setEnvironment('')
+                  if (profile === 'demo') setProfile('quick')
+                }
+              }} required={!environment && profile !== 'demo'} /></label>
+              <button className="button run-audit" disabled={active || anotherJob || busy || (!submissionMode && !!environment)}><Play size={13} />
+                {handoff ? 'Open local assessment' : submissionMode ? 'Load demo' : 'Start Assessment'}</button>
               <Clock job={job} mode="utc" />
             </div>
           </div>
+          {submissionMode && <div className="toolbar">
+            <span>Website assessments run in the CyberGuard desktop app. Start it before opening your draft.</span>
+          </div>}
           {!submissionMode && profile !== 'demo' && !environment && target.trim() && <div className="toolbar">
             <button type="button" className="button compact" onClick={() => void checkApproval()}
               disabled={checkingApproval || busy || active}>Check website approval</button>
@@ -424,10 +478,10 @@ export function App() {
           </div>}
           <div className="command-settings">
             <label className="project">Project<input list="project-list" maxLength={80} value={project} onChange={event => setProject(event.target.value)} /><datalist id="project-list">{[...new Set(history.map(item => item.project))].map(name => <option key={name} value={name} />)}</datalist></label>
-            <label className="profile">Assessment profile<select value={submissionMode ? 'demo' : environment ? 'environment:' + environment : profile} onChange={event => selectProfile(event.target.value)}>
-              {Object.entries(profiles).filter(([key]) => !submissionMode || key === 'demo').map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-              {!submissionMode && <optgroup label="Saved evidence environment">{evidenceEnvironments.map(value =>
-                <option key={value} value={'environment:' + value} disabled={active || busy}>{value}</option>)}</optgroup>}
+            <label className="profile">Assessment profile<select value={environment ? 'environment:' + environment : profile} onChange={event => selectProfile(event.target.value)}>
+              {Object.entries(profiles).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              <optgroup label="Saved evidence environment">{evidenceEnvironments.map(value =>
+                <option key={value} value={'environment:' + value} disabled={active || busy}>{value}</option>)}</optgroup>
             </select></label>
             <div className="controls">
               <button className="button icon" type="button" title="Pause assessment" aria-label="Pause assessment" disabled={jobState !== 'Running' || busy} onClick={() => void control('pause')}><Pause size={15} /></button>

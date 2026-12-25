@@ -6,7 +6,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 from threading import Thread
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -53,11 +53,33 @@ def check(origin, local):
             expect(page.get_by_role("heading", name="Reports", exact=True)).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             page.close()
+
+        draft = browser.new_page(viewport={"width": 390, "height": 844})
+        draft.route("http://127.0.0.1:8770/**", lambda route: route.fulfill(body="Local app test destination"))
+        draft.goto(origin + "/#dashboard")
+        target = draft.get_by_label("Website URL")
+        project = draft.get_by_label("Project", exact=True)
+        profile = draft.get_by_label("Assessment profile")
+        expect(profile.locator("option")).to_have_count(8)
+        project.fill("Release smoke test")
+        target.fill("https://example.test/?token=fixture")
+        draft.get_by_role("button", name="Open local assessment").click()
+        expect(draft.get_by_role("alert")).to_contain_text("without credentials or query parameters")
+        target.fill("https://example.test/config#client-route")
+        profile.select_option("private")
+        draft.get_by_role("button", name="Open local assessment").click()
+        draft.wait_for_url("http://127.0.0.1:8770/#assessment-draft?*")
+        destination = urlsplit(draft.url)
+        assert not destination.query
+        assert parse_qs(destination.fragment.partition("?")[2]) == {
+            "project": ["Release smoke test"], "profile": ["private"], "target": ["https://example.test/config"],
+        }
+        draft.close()
         browser.close()
     assert not failed, failed
     assert all(urlsplit(link).netloc == urlsplit(origin).netloc and not urlsplit(link).path.startswith(("/api/", "/ws/"))
                for link in calls)
-    print("Desktop and mobile passed: synthetic dashboard, findings, evidence, JSON saves, PDF bytes and hash refresh.")
+    print("Desktop and mobile passed: synthetic reports, profile selection, and safe local assessment handoff.")
 
 
 if __name__ == "__main__":
